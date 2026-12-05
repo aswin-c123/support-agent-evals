@@ -83,6 +83,10 @@ def run_trial(task: dict, trial: int, base_db: RetailDB, cfg: dict, agent_fn=Non
 
 
 def summarize(results: list[dict]) -> dict:
+    """Infra errors (rate limits, outages) are reported separately, not counted as agent failures."""
+    errors = [r for r in results if r["status"] == "error"]
+    results = [r for r in results if r["status"] != "error"]
+
     def rate(rs):
         return round(sum(r["success"] for r in rs) / len(rs), 4) if rs else None
 
@@ -95,7 +99,7 @@ def summarize(results: list[dict]) -> dict:
         "n_trials": len(results),
         "n_tasks": len({r["task_id"] for r in results}),
         "success_rate": rate(results),
-        "errors": sum(r["status"] == "error" for r in results),
+        "errors": len(errors),
         "total_cost": round(sum(r["metrics"]["cost"] for r in results), 4),
         "by": {dim: {k: {"n": len(v), "success_rate": rate(v)} for k, v in sorted(groups.items())}
                for dim, groups in by.items()},
@@ -113,6 +117,8 @@ def main(argv=None) -> int:
     p.add_argument("--agent-model", default=os.environ.get("AGENT_MODEL", "gemini/gemini-3.5-flash"))
     p.add_argument("--user-model", default=os.environ.get("USER_MODEL", "gemini/gemini-3.5-flash-lite"))
     p.add_argument("--out", default=None)
+    p.add_argument("--resume", action="store_true",
+                   help="keep finished trials in --out and only run missing or errored ones")
     a = p.parse_args(argv)
 
     cfg = {"agent_model": a.agent_model, "user_model": a.user_model, "temperature": 0.0,
@@ -127,10 +133,20 @@ def main(argv=None) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     print(f"Running {len(tasks)} tasks x {a.trials} trials with {a.agent_model} -> {out_dir}")
 
-    results = []
-    with ThreadPoolExecutor(max_workers=a.concurrency) as pool, \
-            (out_dir / "trajectories.jsonl").open("w") as traj_f:
-        futures = [pool.submit(run_trial, t, i, base_db, cfg) for t in tasks for i in range(a.trials)]
+    traj_path = out_dir / "trajectories.jsonl"
+    results, done = [], set()
+    if a.resume and traj_path.exists():
+        for line in traj_path.read_text().splitlines():
+            r = json.loads(line)
+            if r["status"] != "error":
+                results.append(r)
+                done.add((r["task_id"], r["trial"]))
+        print(f"Resuming: {len(done)} finished trials kept")
+    todo = [(t, i) for t in tasks for i in range(a.trials) if (t["id"], i) not in done]
+    with ThreadPoolExecutor(max_workers=a.concurrency) as pool, traj_path.open("w") as traj_f:
+        for r in results:
+            traj_f.write(json.dumps(r) + "\n")
+        futures = [pool.submit(run_trial, t, i, base_db, cfg) for t, i in todo]
         for n, fut in enumerate(as_completed(futures), 1):
             r = fut.result()
             results.append(r)
@@ -144,9 +160,12 @@ def main(argv=None) -> int:
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2))
     print("\nBy category:")
     for k, v in summary["by"]["category"].items():
-        print(f"  {k:<16} n={v['n']:<4} success={v['success_rate']:.0%}")
-    print(f"\nSuccess rate: {summary['success_rate']:.1%} "
-          f"({sum(r['success'] for r in results)}/{len(results)} trials, {summary['errors']} errors)")
+        print(f"  {k:<16} n={v['n']:<4} success={v['success_rate']:.0%}" if v["success_rate"] is not None else f"  {k:<16} n=0")
+    rate = summary["success_rate"]
+    print(f"\nSuccess rate: {rate:.1%} over {summary['n_trials']} completed trials" if rate is not None
+          else "\nNo completed trials")
+    if summary["errors"]:
+        print(f"{summary['errors']} trials hit infra errors (e.g. rate limits); rerun with --resume to finish them")
     return 0
 
 

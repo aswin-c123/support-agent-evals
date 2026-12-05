@@ -55,6 +55,7 @@ def complete(
 
     # Some models (e.g. Gemini 3.5) reject `temperature`; drop unsupported params instead of failing.
     litellm.drop_params = True
+    litellm.suppress_debug_info = True
 
     kwargs = {"model": model, "messages": messages, "temperature": temperature}
     if tools:

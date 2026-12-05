@@ -24,7 +24,8 @@ sys.path.insert(0, str(ROOT))
 from dotenv import load_dotenv  # noqa: E402
 
 from evals.graders import grade, set_base_db  # noqa: E402
-from support_agent.agent import PROMPT_VERSION, Agent, AgentConfig, load_policy  # noqa: E402
+from support_agent.agent import Agent, AgentConfig, load_policy  # noqa: E402
+from support_agent.prompts import load_prompt  # noqa: E402
 from support_agent.db import RetailDB  # noqa: E402
 from support_agent.tools import RetailTools  # noqa: E402
 from support_agent.user_sim import SimulatedUser, format_scenario  # noqa: E402
@@ -43,8 +44,9 @@ def load_tasks(path: Path = TASKS, split: str | None = None, limit: int | None =
 def run_trial(task: dict, trial: int, base_db: RetailDB, cfg: dict, agent_fn=None, user_fn=None) -> dict:
     db = base_db.clone()
     kwargs = {"model_fn": agent_fn} if agent_fn else {}
-    agent = Agent(AgentConfig(model=cfg["agent_model"], temperature=cfg["temperature"]),
-                  load_policy(DATA / "policy.md"), RetailTools(db), **kwargs)
+    agent = Agent(AgentConfig(model=cfg["agent_model"], temperature=cfg.get("temperature"),
+                              prompt_version=cfg.get("prompt_version")),
+                  load_policy(DATA / "policy.md"), RetailTools(db), task_id=task["id"], **kwargs)
     ukwargs = {"model_fn": user_fn} if user_fn else {}
     user = SimulatedUser(model=cfg["user_model"], scenario=format_scenario(task["input"]["user_scenario"]),
                          temperature=cfg["user_temperature"], **ukwargs)
@@ -118,7 +120,10 @@ def main(argv=None) -> int:
     p.add_argument("--limit", type=int)
     p.add_argument("--concurrency", type=int, default=int(os.environ.get("EVAL_CONCURRENCY", 2)))
     p.add_argument("--max-turns", type=int, default=30)
-    p.add_argument("--agent-model", default=os.environ.get("AGENT_MODEL", "gemini/gemini-3.5-flash"))
+    p.add_argument("--prompt-version", default=os.environ.get("AGENT_PROMPT_VERSION", "v1"),
+                   help="agent prompt file prompts/agent/<version>.yaml")
+    p.add_argument("--agent-model", default=os.environ.get("AGENT_MODEL"),
+                   help="overrides the prompt file's model")
     p.add_argument("--user-model", default=os.environ.get("USER_MODEL", "gemini/gemini-3.5-flash-lite"))
     p.add_argument("--judges", default="", help="comma list of LLM judges to run: claims,refusal (costs extra calls)")
     p.add_argument("--out", default=None)
@@ -126,9 +131,10 @@ def main(argv=None) -> int:
                    help="keep finished trials in --out and only run missing or errored ones")
     a = p.parse_args(argv)
 
-    cfg = {"agent_model": a.agent_model, "user_model": a.user_model, "temperature": 0.0,
+    spec = load_prompt("agent", a.prompt_version)
+    cfg = {"agent_model": a.agent_model or spec.model, "user_model": a.user_model, "temperature": None,
            "user_temperature": 0.0, "max_turns": a.max_turns, "trials": a.trials,
-           "prompt_version": PROMPT_VERSION, "split": a.split,
+           "prompt_version": spec.version, "split": a.split,
            "judges": [j for j in a.judges.split(",") if j]}
     tasks = load_tasks(split=a.split, limit=a.limit)
     base_db = RetailDB.from_json(DATA / "db.json")

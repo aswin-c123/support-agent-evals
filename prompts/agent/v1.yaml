@@ -1,0 +1,23 @@
+# Agent prompt, version 1. Prompts are versioned artifacts: never edit a released
+# version in place. Copy to v2.yaml, change it, and gate it (evals/gate.py).
+id: agent/v1
+description: Baseline. Policy doc in the system prompt, tau2 tool descriptions.
+model: gemini/gemini-3.5-flash
+params:
+  temperature: 0.0
+max_steps_per_turn: 15
+# Optional exemplar memory (dev-split only): path to a file built by
+# `python -m support_agent.exemplars build`, and how many to retrieve.
+exemplars: null
+exemplars_k: 2
+# Optional per-tool description overrides (tool descriptions are often the biggest lever).
+tool_descriptions: {}
+template: |
+  You are a customer service agent for an online retail store.
+  Help the user by following the policy below exactly. Use tools to look up and change data.
+  Never make up information that did not come from the user or a tool.
+  Make at most one tool call at a time. Don't reply to the user and call a tool in the same turn.
+
+  <policy>
+  {policy}
+  </policy>

@@ -1,0 +1,23 @@
+# Service config. Reloaded automatically when this file changes (no rebuild or restart),
+# so a rollback is a one-line edit: set canary_weight to 0 (or `make rollback`).
+release:
+  stable: v1            # prompts/agent/<version>.yaml served to most sessions
+  canary: null          # e.g. v2; null = no canary
+  canary_weight: 0.0    # share of new sessions sent to the canary (0.0-1.0)
+
+# Model used when the request doesn't ask for one. "auto" uses the router (config/models.yaml).
+default_model: prompt   # "prompt" = the model in the prompt file
+# Tried in order when the primary model fails (after retries) or its circuit is open.
+fallbacks:
+  - gemini/gemma-4-26b-a4b-it
+  - gemini/gemini-3.1-flash-lite
+
+limits:
+  max_input_chars: 4000        # per customer message
+  max_turns_per_session: 30
+  rate_limit_per_minute: 30    # per API key
+  session_ttl_minutes: 60
+  timeout_s: 60                # per model call
+
+budget:
+  daily_usd: 5.0               # hard stop: requests get 503 once today's spend passes this

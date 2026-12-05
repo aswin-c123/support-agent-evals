@@ -10,3 +10,6 @@ __pycache__/
 .pytest_cache/
 *.sqlite
 results/*/trajectories.jsonl
+routing/decisions.jsonl
+labels/review_queue.jsonl
+routing/artifacts/candidate.json

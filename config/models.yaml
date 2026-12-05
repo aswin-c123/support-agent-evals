@@ -1,0 +1,23 @@
+# Model pool for routing (Project 03). All behind LiteLLM.
+# Prices are USD per 1M tokens, taken from LiteLLM 1.112.2's price map on 2026-12-05.
+# Check https://ai.google.dev/gemini-api/docs/pricing before quoting them; prices change often.
+# On the free tier you pay $0, but cost comparisons use these list prices.
+prices_checked: 2026-12-05
+models:
+  - name: gemini/gemma-4-26b-a4b-it
+    tier: small
+    note: open-weights MoE, served free by the Gemini API
+    input_per_1m: 0.0
+    output_per_1m: 0.0
+  - name: gemini/gemini-3.1-flash-lite
+    tier: small
+    input_per_1m: 0.25
+    output_per_1m: 1.50
+  - name: gemini/gemini-3.5-flash
+    tier: mid
+    input_per_1m: 1.50
+    output_per_1m: 9.00
+  - name: gemini/gemini-3.1-pro-preview
+    tier: frontier
+    input_per_1m: 2.00
+    output_per_1m: 12.00

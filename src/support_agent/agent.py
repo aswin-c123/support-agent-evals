@@ -78,7 +78,8 @@ class Agent:
                 temperature=self.temperature,
                 cache_tag=f"{cache_tag}:s{step}",
             )
-            usage = {k: getattr(resp, k) for k in ("prompt_tokens", "completion_tokens", "cost", "latency_s", "cached")}
+            usage = {k: getattr(resp, k, None) for k in
+                     ("prompt_tokens", "completion_tokens", "cost", "latency_s", "cached", "model", "fallback_used")}
             if not resp.tool_calls:
                 text = resp.content or ""
                 self.messages.append({"role": "assistant", "content": text})

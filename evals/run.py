@@ -65,7 +65,11 @@ def run_trial(task: dict, trial: int, base_db: RetailDB, cfg: dict, agent_fn=Non
     except Exception as e:  # noqa: BLE001 - record infra errors instead of crashing the run
         status, error = "error", f"{type(e).__name__}: {e}"
 
-    grades = grade(task, log, db)
+    try:
+        grades = grade(task, log, db, judges=tuple(cfg.get("judges") or ()))
+    except Exception as e:  # noqa: BLE001 - a judge outage must not lose the trajectory
+        grades = grade(task, log, db)
+        grades["judge_error"] = f"{type(e).__name__}: {e}"
     usages = [m["usage"] for m in log if "usage" in m]
     return {
         "task_id": task["id"], "trial": trial, "split": task["split"], "tags": task["tags"],
@@ -116,6 +120,7 @@ def main(argv=None) -> int:
     p.add_argument("--max-turns", type=int, default=30)
     p.add_argument("--agent-model", default=os.environ.get("AGENT_MODEL", "gemini/gemini-3.5-flash"))
     p.add_argument("--user-model", default=os.environ.get("USER_MODEL", "gemini/gemini-3.5-flash-lite"))
+    p.add_argument("--judges", default="", help="comma list of LLM judges to run: claims,refusal (costs extra calls)")
     p.add_argument("--out", default=None)
     p.add_argument("--resume", action="store_true",
                    help="keep finished trials in --out and only run missing or errored ones")
@@ -123,7 +128,8 @@ def main(argv=None) -> int:
 
     cfg = {"agent_model": a.agent_model, "user_model": a.user_model, "temperature": 0.0,
            "user_temperature": 0.0, "max_turns": a.max_turns, "trials": a.trials,
-           "prompt_version": PROMPT_VERSION, "split": a.split}
+           "prompt_version": PROMPT_VERSION, "split": a.split,
+           "judges": [j for j in a.judges.split(",") if j]}
     tasks = load_tasks(split=a.split, limit=a.limit)
     base_db = RetailDB.from_json(DATA / "db.json")
     set_base_db(base_db)
@@ -158,6 +164,10 @@ def main(argv=None) -> int:
 
     summary = {"config": cfg, **summarize(results)}
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2))
+    from evals.report import write_report
+    rep = write_report(out_dir)
+    print(f"Report: {out_dir / 'report.md'}  (pass^1 {rep['pass_hat_k'].get(1)}, "
+          f"policy violations {rep['policy_violation_rate']})")
     print("\nBy category:")
     for k, v in summary["by"]["category"].items():
         print(f"  {k:<16} n={v['n']:<4} success={v['success_rate']:.0%}" if v["success_rate"] is not None else f"  {k:<16} n=0")

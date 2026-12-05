@@ -1,5 +1,4 @@
-"""Graders. M0 has the two outcome graders; trajectory graders, hallucination checks
-and LLM judges come in later milestones.
+"""Outcome graders, plus `grade()` which runs every grader for a trial.
 
 - db_state: replay the task's reference actions on a clean DB and compare the final
   state hash with the agent's final DB state (the tau-bench method).
@@ -53,10 +52,25 @@ def grade_communicate_info(task: dict, trajectory: list[dict]) -> dict:
     return {"pass": not missing, "missing": missing}
 
 
-def grade(task: dict, trajectory: list[dict], final_db: RetailDB) -> dict:
+OUTCOME_GRADERS = ("db_state", "communicate_info")
+
+
+def grade(task: dict, trajectory: list[dict], final_db: RetailDB, judges: tuple[str, ...] = (),
+          judge_fn=None) -> dict:
+    """All graders for one trial. `success` is outcome-only; the rest is diagnostics."""
+    from evals.hallucination import grade_hallucination
+    from evals.trajectory_graders import grade_trajectory
+
     results = {
         "db_state": grade_db_state(task, final_db),
         "communicate_info": grade_communicate_info(task, trajectory),
     }
-    results["success"] = all(r["pass"] for r in results.values())
+    results["success"] = all(results[g]["pass"] for g in OUTCOME_GRADERS)
+    results.update(grade_trajectory(task, trajectory))
+    results["hallucination"] = grade_hallucination(trajectory)
+    if judges:
+        from evals.judges import JUDGES
+        kwargs = {"model_fn": judge_fn} if judge_fn else {}
+        for name in judges:
+            results[f"judge_{name}"] = JUDGES[name](trajectory, cache_tag=task["id"], **kwargs)
     return results

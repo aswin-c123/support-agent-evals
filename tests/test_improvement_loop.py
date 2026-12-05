@@ -191,3 +191,12 @@ def test_agent_uses_prompt_and_exemplars(tmp_path):
     agent.respond("I want to return my keyboard", [])
     assert seen["model"] == spec.model
     assert "<examples>" in seen["messages"][0]["content"] and "a -> b" in seen["messages"][0]["content"]
+
+
+def test_gate_regression_only_mode(tmp_path):
+    same = {f"t{i}": [i < 20] for i in range(30)}
+    d = _run_pair(tmp_path, same, same)
+    assert gate_mod.gate(d, regression_only=True)["promote"]
+    assert not gate_mod.gate(d)["promote"]  # no improvement -> not promotable as a change
+    worse = _run_pair(tmp_path / "w", same, {f"t{i}": [i < 15] for i in range(30)})
+    assert not gate_mod.gate(worse, regression_only=True)["promote"]

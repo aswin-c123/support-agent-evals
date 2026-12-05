@@ -170,6 +170,14 @@ def main(argv=None) -> int:
 
     summary = {"config": cfg, **summarize(results)}
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2))
+    # Compact per-trial outcomes (no transcripts) are committed, so CI can gate against them.
+    with (out_dir / "outcomes.jsonl").open("w") as f:
+        for r in sorted(results, key=lambda r: (r["task_id"], r["trial"])):
+            f.write(json.dumps({**{k: v for k, v in r.items() if k != "trajectory"},
+                                "grades": {k: ({"pass": v.get("pass")} | {x: v[x] for x in ("rules_broken",
+                                           "n_fabricated_entities", "n_fabricated_actions", "precision",
+                                           "recall", "schema_valid_rate", "step_ratio", "looped") if x in v})
+                                           if isinstance(v, dict) else v for k, v in r["grades"].items()}}) + "\n")
     from evals.report import write_report
     rep = write_report(out_dir)
     print(f"Report: {out_dir / 'report.md'}  (pass^1 {rep['pass_hat_k'].get(1)}, "

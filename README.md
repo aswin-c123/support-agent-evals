@@ -1,70 +1,83 @@
-# Customer support agent + evals
+# Customer support agent: evals, LLM Ops and auto routing as one system
 
-A tool-using customer support agent for an online store (orders, cancellations, returns, exchanges, address changes) and the system that measures it. Built from [Project 02 — Agent Evals](https://github.com/rasswanth-lyzr/ship-ai-projects/blob/main/projects/02-agent-evals/BRIEF.md), option A.
+A tool-using customer support agent for an online store (cancellations, returns, exchanges, order and address changes), plus everything needed to run it like production: an eval system that measures how often it's right and how often it makes things up, a service with SLOs, tracing and a CI eval gate, and a router that sends each conversation to the cheapest model that will handle it.
 
-The agent is deliberately simple. **The eval system is the project.**
+It follows the "build all three as one system" plan in [ship-ai-projects](https://github.com/rasswanth-lyzr/ship-ai-projects): Project 02 (Agent Evals, option A), Project 01 (LLM Ops, workload C) and Project 03 (Auto Routing).
 
-> Status: **M0** (agent + tasks + `make eval`). Headline numbers go here once the full baseline run is done.
+> **Status:** code complete and covered by offline tests (no model calls). **No headline numbers yet:** the baseline eval, judge validation and routing matrix need real model runs (see "Next steps"). Every number in this README will come with a baseline, a sample size and a CI.
+
+```mermaid
+flowchart LR
+    U[Customer / simulated customer] --> API["FastAPI service<br/>auth, rate limits, budget"]
+    API --> RT{"Router (03)<br/>kNN, model=auto"}
+    RT --> GW["Gateway<br/>retries, fallback, breaker"]
+    GW --> M1[gemma-4 / flash-lite] & M2[gemini-3.5-flash] & M3[gemini-3.1-pro]
+    API --> AG["Agent (02)<br/>prompts/agent/vN.yaml + 16 tools"] --> DB[(SQLite store)]
+    API --> OBS["Prometheus, Grafana, OTel traces (01)"]
+    API --> ON["Online evals: sampled sessions<br/>→ review queue"]
+    ON --> DS[(tasks.jsonl, versioned)]
+    DS --> EV["Offline evals: graders, judges,<br/>pass^k, CIs (02)"] --> GATE{"Gate: CI + improvement loop"}
+    EV --> MX[(Routing matrix)] --> RT
+```
 
 ## Quick start
 
 ```bash
 make setup                 # virtualenv + dependencies
-cp .env.example .env       # then put your GEMINI_API_KEY in .env (never commit it)
-make test                  # offline tests, no key needed
+cp .env.example .env       # put GEMINI_API_KEY in .env (never commit it)
+make test                  # 47 offline tests, no key needed
 make smoke                 # 3 tasks against the real model
-make eval                  # all 114 tasks, 1 trial each, prints the success rate
-make eval SPLIT=dev TRIALS=4
+make eval ARGS=--resume    # all 114 tasks; --resume finishes a run interrupted by rate limits
+make serve-mock            # API on :8000 with a fake model (no quota used)
+make up                    # app + Prometheus (:9090) + Grafana (:3000) via docker compose
 ```
 
-Each run writes `results/<run_id>/summary.json` (committed) and `trajectories.jsonl` (full logs, git-ignored).
+## Project 02: Agent + evals
 
-## How it works
+| Piece | Where |
+|---|---|
+| Agent loop, 16 tools over SQLite, simulated customer | `src/support_agent/` |
+| 114 tasks (τ²-bench retail), dev 74 / frozen holdout 40 | `evals/tasks.jsonl`, `evals/DATASET_VERSION` |
+| Runner: n trials, parallel, cached, resumable, per-trial trajectories | `evals/run.py` |
+| Outcome graders: final DB state, required info said | `evals/graders.py` |
+| Trajectory graders: tool P/R, arg validity, 7 policy rules, loops | `evals/trajectory_graders.py` |
+| Hallucination: fabricated entities and actions (deterministic), claim support (judge) | `evals/hallucination.py`, `evals/judges.py` |
+| pass^k, pass@k, bootstrap CIs, McNemar, flip rate, reports and diffs | `evals/stats.py`, `evals/report.py` |
+| Judge validation: hand labels, TPR/TNR/κ, bias probes | `evals/judge_validation.py` → `docs/judge-validation.md` |
+| Failure taxonomy | `evals/taxonomy.py` → `docs/failure-taxonomy.md` |
+| Improvement gate + changelog, regression tasks, exemplar memory | `evals/gate.py`, `evals/regression_tasks.py`, `src/support_agent/exemplars.py` |
 
-```
-simulated customer (LLM)  <->  agent loop (LLM + 16 tools)  ->  SQLite store
-                                        |
-                              trajectory log (every message, tool call, output, tokens, cost, latency)
-                                        |
-                       graders: final DB state  +  required info communicated
-```
+`success` = final DB state matches the replayed reference actions **and** the required info was communicated. Everything else is diagnostics. Infra errors (rate limits) are excluded and reported separately.
 
-- **Agent** (`src/support_agent/agent.py`): a plain loop of model call → tool calls → tool results → repeat, with a step limit. The system prompt is the written store policy (`data/retail/policy.md`).
-- **Tools** (`src/support_agent/tools.py`): 8 read tools, 7 write tools and a human hand-off, over a SQLite store (`db.py`). Each trial gets a fresh copy of the database.
-- **Simulated customer** (`src/support_agent/user_sim.py`): an LLM playing the task's scenario, as in τ-bench. It ends the chat with `###STOP###`.
-- **Models** go through [LiteLLM](https://github.com/BerriAI/litellm), so any provider works. Defaults: `gemini/gemini-3.5-flash` for the agent and `gemini/gemini-3.5-flash-lite` for the customer. Responses are cached on disk in `.cache/` per trial, so re-running a finished trial costs nothing.
+**Leakage rule:** nothing derived from the holdout is used in a fix: labeling, taxonomy review, exemplars and regression drafts all refuse holdout trials.
 
-## Tasks
+## Project 01: LLM Ops
 
-`evals/tasks.jsonl` has **114 tasks** converted from τ²-bench's retail domain (`make data`). Each has `id`, `input` (customer scenario), `expected` (reference actions + info the agent must say), `tags` and `split`.
+- **Service** (`service/app.py`): `/v1/chat` (sessions), `/v1/chat/completions` (OpenAI-compatible, `model="auto"`), `/healthz`, `/readyz`, `/metrics`. API keys, per-key rate limits, input and turn caps, daily USD budget. Every response carries `prompt_version`, `model`, `git_sha` and release track.
+- **Versioned prompts** in `prompts/agent/vN.yaml` (template, model, params, tool-description overrides).
+- **Gateway** (`src/support_agent/llm.py`): timeouts, retries only on retryable errors with jitter and Retry-After, no retry on 400s, fallback chain, circuit breaker.
+- **Canary and rollback**: `config/service.yaml` sets stable/canary prompt and weight; the service hot-reloads it, so `make rollback` needs no rebuild.
+- **Observability**: Prometheus metrics, Grafana dashboard `ops/grafana/support-agent.json`, burn-rate, latency, cost-spike, fallback and online-hallucination alerts in `ops/alerts.yml`, OpenTelemetry GenAI spans (set `OTEL_EXPORTER_OTLP_ENDPOINT`, e.g. Langfuse).
+- **CI** (`.github/workflows/ci.yml`): tests on every PR; the eval gate runs on PRs labelled `run-evals` and fails on a >2 pt drop or >15% cost/latency rise vs `results/baseline`.
+- **Load test**: `ops/k6/load.js`. **Runbook**: `RUNBOOK.md`. **Postmortems**: `postmortems/`.
 
-| Split | Tasks | Use |
-|---|---|---|
-| `dev` | 74 | Everything: reading failures, prompt changes, exemplars, judge tuning |
-| `holdout` | 40 (35%) | **Frozen.** Only for reporting. Never used to write prompts or pick examples |
+## Project 03: Auto routing
 
-Tags: `category` (exchange, return, modify_items, cancel, multi_action, transfer, info_only, …), `difficulty` (easy ≤3 reference actions, medium ≤6, hard >6) and `adversarial` (the customer pushes for something the policy forbids, or the right answer is a hand-off).
+- Pool with dated prices: `config/models.yaml`.
+- Routing matrix from per-model eval runs (cost recomputed from actual tokens × price table): `routing/matrix.py`.
+- Routers: kNN (TF-IDF, k tuned on val) and logistic regression, against always-cheapest, always-best, random at matched cost, static task-type table and oracle: `routing/routers.py`, `routing/evaluate.py` → `reports/routing.md`, `reports/pareto.png`.
+- Splits reuse the eval splits (test = holdout) plus one task type held out as OOD. Reports cost savings at parity, quality vs the static table, oracle gap closed, ECE, overhead and CIs.
+- Serving: `model="auto" | "auto:cheap|balanced|quality"`, decision log, next-best fallback, shadow-eval promotion (`make router`), offline demo (`make router-demo`).
 
-## Grading (M0)
+## Next steps (needs real model runs; on the free tier, spread over several days with `--resume`)
 
-A trial **succeeds** when both pass:
-
-1. **DB state**: the task's reference actions are replayed on a clean database, and the agent's final database must hash to the same state. Wrong item, wrong payment method, a missed or extra change all fail.
-2. **Communicated info**: any value the customer asked for (e.g. a refund total) appears in the agent's replies.
-
-Trajectory graders, hallucination checks, a validated LLM judge, pass^k and confidence intervals come in M1–M4.
-
-## Roadmap
-
-- [x] M0 agent + tasks + `make eval`
-- [ ] M1 n≥4 trials, flip rate (noise floor), trace logging
-- [ ] M2 layered graders (tool selection, args, policy rules, efficiency)
-- [ ] M3 hallucination detection
-- [ ] M4 judge validation against hand labels
-- [ ] M5 failure taxonomy
-- [ ] M6 improvement loop with a gated holdout
-- [ ] M7 online evals with a simulated user
+1. `make smoke`, then a baseline: `make eval ARGS="--resume --out results/baseline"`; commit `results/baseline/{summary,outcomes,report}*`.
+2. Noise floor: a second identical run, then `make flip A=results/baseline B=results/baseline-2`.
+3. Judges: `make label RUN=results/baseline`, then `make validate-judge RUN=results/baseline`.
+4. Error analysis: `make taxonomy RUN=results/baseline`; fix the top category in `prompts/agent/v2.yaml`; `make gate A=... B=...`.
+5. Routing: one run per pool model (`--agent-model ... --out results/m-<name>`), `make matrix RUNS="results/m-*"`, `make router`.
+6. Service: `make up`, k6 load test, a fallback drill (bad primary key) and a canary rollback drill.
 
 ## Data and credits
 
-Domain data, policy and tasks come from [τ²-bench](https://github.com/sierra-research/tau2-bench) (MIT, Sierra Research), commit `65e418b`; see `data/retail/LICENSE-tau2-bench`. The tools are a port of its retail toolkit onto SQLite, with identical behaviour so the expected states match.
+Domain data, policy and tasks come from [τ²-bench](https://github.com/sierra-research/tau2-bench) (MIT, Sierra Research), commit `65e418b`; see `data/retail/LICENSE-tau2-bench`. The tools are a port of its retail toolkit onto SQLite with identical behaviour, so expected states match.

@@ -1,0 +1,52 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13", cache: pip}
+      - run: pip install -r requirements.txt
+      - name: Offline tests (no model calls)
+        run: python -m pytest -q tests
+      - name: Prompt files parse
+        run: python -c "import sys; sys.path.insert(0,'src'); from support_agent.prompts import load_prompt; import pathlib; [load_prompt('agent', p.stem) for p in pathlib.Path('prompts/agent').glob('*.yaml')]"
+
+  eval-gate:
+    # Costs model calls, so it runs only when a PR has the "run-evals" label (or manually),
+    # and only if the GEMINI_API_KEY secret exists. Gates against results/baseline on main.
+    needs: test
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'run-evals'))
+    runs-on: ubuntu-latest
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13", cache: pip}
+      - run: pip install -r requirements.txt
+      - name: Check secret and baseline
+        id: pre
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then echo "skip=no API key secret" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ ! -f results/baseline/outcomes.jsonl ]; then echo "skip=no results/baseline on this branch" >> "$GITHUB_OUTPUT"; exit 0; fi
+      - name: Run holdout eval
+        if: steps.pre.outputs.skip == ''
+        run: python -m evals.run --split holdout --trials 1 --concurrency 2 --out results/ci
+      - name: Gate vs baseline
+        if: steps.pre.outputs.skip == ''
+        run: |
+          python -m evals.gate results/baseline results/ci --change "PR #${{ github.event.pull_request.number }}" \
+            --regression-only --max-drop 0.02 --max-regression 0.10 | tee gate.txt; exit ${PIPESTATUS[0]}
+          { echo '## Eval gate'; echo '```'; cat gate.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Skipped
+        if: steps.pre.outputs.skip != ''
+        run: echo "Eval gate skipped: ${{ steps.pre.outputs.skip }}" >> "$GITHUB_STEP_SUMMARY"

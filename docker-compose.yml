@@ -1,0 +1,28 @@
+# docker compose up --build   -> app :8000, Prometheus :9090, Grafana :3000 (admin/admin)
+# Set LLM_MODE=mock in .env to run without model calls.
+services:
+  app:
+    build:
+      context: .
+      args:
+        GIT_SHA: ${GIT_SHA:-unknown}
+    env_file: .env
+    ports: ["8000:8000"]
+    volumes:
+      - ./config:/app/config          # edit service.yaml for canary/rollback without a rebuild
+      - ./routing/artifacts:/app/routing/artifacts
+      - ./labels:/app/labels          # online-eval review queue
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    volumes:
+      - ./ops/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./ops/alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports: ["9090:9090"]
+  grafana:
+    image: grafana/grafana:12.2.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - ./ops/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./ops/grafana:/var/lib/grafana/dashboards:ro
+    ports: ["3000:3000"]

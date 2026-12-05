@@ -17,8 +17,14 @@ from evals.stats import (bootstrap_ci, flip_rate, mean_pass_k, paired_compare, p
 
 
 def load_results(run_dir: str | Path) -> list[dict]:
+    """Full trajectories if present, else the committed compact outcomes (no transcripts)."""
     path = Path(run_dir) / "trajectories.jsonl"
-    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    if not path.exists():
+        path = Path(run_dir) / "outcomes.jsonl"
+    rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    for r in rows:
+        r.setdefault("trajectory", [])
+    return rows
 
 
 def _rate(rs: list[dict], key) -> float | None:

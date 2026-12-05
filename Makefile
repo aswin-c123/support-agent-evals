@@ -2,8 +2,34 @@ PY ?= .venv/bin/python
 SPLIT ?= all
 TRIALS ?= 1
 ARGS ?=
+.DEFAULT_GOAL := test
 
-.PHONY: setup data test eval eval-dev smoke report diff flip gate label validate-judge taxonomy clean
+.PHONY: setup data test eval eval-dev smoke report diff flip gate label validate-judge taxonomy \
+	serve serve-mock up rollback matrix router router-demo load clean
+
+serve:            ## run the API locally (live models)
+	PYTHONPATH=src:. $(PY) -m uvicorn service.app:app --port 8000 --reload
+
+serve-mock:       ## run the API with a fake model (no quota used)
+	LLM_MODE=mock PYTHONPATH=src:. $(PY) -m uvicorn service.app:app --port 8000
+
+up:               ## app + Prometheus + Grafana (docker compose)
+	GIT_SHA=$$(git rev-parse --short HEAD) docker compose up --build
+
+rollback:         ## send all traffic back to the stable prompt (hot reload, no rebuild)
+	$(PY) scripts/rollback.py
+
+matrix:           ## routing matrix from per-model runs: make matrix RUNS="results/m-a results/m-b"
+	$(PY) -m routing.matrix $(RUNS)
+
+router:           ## evaluate routers vs baselines, write reports/routing.md, promote if not worse
+	$(PY) -m routing.evaluate --promote
+
+router-demo:      ## 50 holdout prompts through model=auto (offline replay)
+	$(PY) -m routing.demo --n 50
+
+load:             ## k6 load test against a running service: make load KEY=...
+	k6 run -e BASE=http://localhost:8000 -e KEY=$(KEY) ops/k6/load.js
 
 setup:            ## create the virtualenv and install dependencies
 	python3 -m venv .venv

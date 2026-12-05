@@ -26,17 +26,24 @@ CHANGELOG = ROOT / "CHANGELOG.md"
 DATASET_VERSION = ROOT / "evals" / "DATASET_VERSION"
 
 
-def gate(diff: dict, alpha: float = 0.05, min_delta: float = 0.03, max_regression: float = 0.10) -> dict:
+def gate(diff: dict, alpha: float = 0.05, min_delta: float = 0.03, max_regression: float = 0.10,
+         regression_only: bool = False, max_drop: float = 0.02) -> dict:
+    """regression_only=True is the CI mode: pass unless success drops by more than max_drop."""
     o, h = diff["overall"], diff.get("holdout", {})
     reasons = []
     if not o.get("n_tasks"):
         return {"promote": False, "reasons": ["no shared tasks between runs"]}
-    significant = o["mcnemar_p"] < alpha or o["delta_ci95"][0] > 0
-    if not significant:
-        reasons.append(f"not significant (McNemar p={o['mcnemar_p']:.3f}, delta CI {o['delta_ci95'][0]:+.3f}…{o['delta_ci95'][1]:+.3f})")
-    if o["delta"] < min_delta:
-        reasons.append(f"delta {o['delta']:+.3f} below noise floor {min_delta:.3f}")
-    if h.get("n_tasks") and h["delta"] < 0:
+    if regression_only:
+        if o["delta"] < -max_drop:
+            reasons.append(f"success dropped {o['delta']:+.3f} (limit -{max_drop:.3f})")
+    else:
+        significant = o["mcnemar_p"] < alpha or o["delta_ci95"][0] > 0
+        if not significant:
+            reasons.append(f"not significant (McNemar p={o['mcnemar_p']:.3f}, "
+                           f"delta CI {o['delta_ci95'][0]:+.3f}…{o['delta_ci95'][1]:+.3f})")
+        if o["delta"] < min_delta:
+            reasons.append(f"delta {o['delta']:+.3f} below noise floor {min_delta:.3f}")
+    if h.get("n_tasks") and h["delta"] < (-max_drop if regression_only else 0):
         reasons.append(f"holdout got worse ({h['delta']:+.3f})")
     elif not h.get("n_tasks"):
         reasons.append("no holdout results in both runs")
@@ -88,16 +95,26 @@ def main(argv=None) -> int:
     p.add_argument("--alpha", type=float, default=0.05)
     p.add_argument("--min-delta", type=float, default=0.03)
     p.add_argument("--max-regression", type=float, default=0.10)
+    p.add_argument("--regression-only", action="store_true",
+                   help="CI mode: fail only on a drop > --max-drop or on cost/latency regressions")
+    p.add_argument("--max-drop", type=float, default=0.02)
+    p.add_argument("--max-cost-increase", type=float, default=0.15)
+    p.add_argument("--max-latency-increase", type=float, default=0.15)
     p.add_argument("--record", action="store_true", help="append the result to CHANGELOG.md")
     a = p.parse_args(argv)
 
     diff = diff_runs(a.baseline, a.candidate)
-    result = gate(diff, a.alpha, a.min_delta, a.max_regression)
+    result = gate(diff, a.alpha, a.min_delta, a.max_regression, a.regression_only, a.max_drop)
+    base_rep, cand_rep = build_report(load_results(a.baseline)), build_report(load_results(a.candidate))
+    for key, limit in (("cost_per_success", a.max_cost_increase), ("latency_p95_s", a.max_latency_increase)):
+        b, c = base_rep.get(key), cand_rep.get(key)
+        if b and c and c > b * (1 + limit):
+            result["promote"] = False
+            result["reasons"].append(f"{key} rose {c / b - 1:+.0%} (limit +{limit:.0%})")
     print(render_diff(diff, Path(a.baseline).name, Path(a.candidate).name))
     print(json.dumps(result, indent=2))
     if a.record:
-        record(a.baseline, a.candidate, a.change, result, diff,
-               build_report(load_results(a.baseline)), build_report(load_results(a.candidate)))
+        record(a.baseline, a.candidate, a.change, result, diff, base_rep, cand_rep)
     print("PROMOTE" if result["promote"] else "REJECT")
     return 0 if result["promote"] else 1
 

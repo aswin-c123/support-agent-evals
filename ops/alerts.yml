@@ -1,0 +1,52 @@
+# SLOs (starting points; reset them from the first real baseline):
+#   availability: 99% of chat requests succeed over 7 days  (error budget 1%)
+#   latency: p95 chat request under 30 s (an agent turn can make several model calls)
+#   cost: under the daily budget in config/service.yaml
+groups:
+  - name: support-agent-slo
+    rules:
+      - record: app:request_error_ratio:rate5m
+        expr: sum(rate(app_requests_total{status="error"}[5m])) / clamp_min(sum(rate(app_requests_total[5m])), 1e-9)
+      - record: app:request_error_ratio:rate1h
+        expr: sum(rate(app_requests_total{status="error"}[1h])) / clamp_min(sum(rate(app_requests_total[1h])), 1e-9)
+      - record: app:request_error_ratio:rate6h
+        expr: sum(rate(app_requests_total{status="error"}[6h])) / clamp_min(sum(rate(app_requests_total[6h])), 1e-9)
+      # Multi-window burn-rate alerts (Google SRE workbook). Budget = 1% errors.
+      - alert: SLOBurnRateFast
+        expr: app:request_error_ratio:rate1h > (14.4 * 0.01) and app:request_error_ratio:rate5m > (14.4 * 0.01)
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: "Burning the 7-day error budget ~14x too fast"
+          runbook: "RUNBOOK.md#slobunrate"
+      - alert: SLOBurnRateSlow
+        expr: app:request_error_ratio:rate6h > (6 * 0.01)
+        for: 15m
+        labels: {severity: ticket}
+        annotations:
+          summary: "Error budget burning 6x too fast over 6h"
+          runbook: "RUNBOOK.md#slobunrate"
+      - alert: LatencyP95High
+        expr: histogram_quantile(0.95, sum by (le) (rate(app_request_latency_seconds_bucket[10m]))) > 30
+        for: 10m
+        labels: {severity: ticket}
+        annotations: {summary: "p95 chat latency above 30 s", runbook: "RUNBOOK.md#latencyp95high"}
+      - alert: CostSpike
+        expr: sum(rate(llm_cost_usd_total[15m])) * 3600 > 3 * (sum(rate(llm_cost_usd_total[6h])) * 3600) and sum(rate(llm_cost_usd_total[15m])) > 0
+        for: 10m
+        labels: {severity: ticket}
+        annotations: {summary: "Spend rate 3x the 6h average", runbook: "RUNBOOK.md#costspike"}
+      - alert: BudgetNearlySpent
+        expr: app_budget_spent_usd_today > 0.8 * app_budget_limit_usd_daily and app_budget_limit_usd_daily > 0
+        labels: {severity: ticket}
+        annotations: {summary: "80% of today's model budget used", runbook: "RUNBOOK.md#costspike"}
+      - alert: FallbackRateHigh
+        expr: sum(rate(llm_fallback_total[10m])) / clamp_min(sum(rate(llm_calls_total{outcome="ok"}[10m])), 1e-9) > 0.2
+        for: 10m
+        labels: {severity: ticket}
+        annotations: {summary: "Over 20% of calls served by a fallback model", runbook: "RUNBOOK.md#fallbackratehigh"}
+      - alert: OnlineHallucinationRateHigh
+        expr: sum(rate(online_eval_failed_total{grader="hallucination"}[1h])) / clamp_min(sum(rate(online_eval_graded_total[1h])), 1e-9) > 0.1
+        for: 15m
+        labels: {severity: ticket}
+        annotations: {summary: "Over 10% of sampled sessions fabricate an id or action", runbook: "RUNBOOK.md#onlinehallucinationratehigh"}

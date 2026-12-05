@@ -45,6 +45,8 @@ def rows_from_runs(run_dirs: list[str], pool=None) -> list[dict]:
             if m not in pool:
                 print(f"skipping {d}: model {m} not in config/models.yaml", file=sys.stderr)
                 break
+            if not r["trajectory"]:
+                raise SystemExit(f"{d} has no trajectories (only outcomes.jsonl); rerun it locally to build the matrix")
             usage = [x["usage"] for x in r["trajectory"] if "usage" in x]
             tin = sum(u.get("prompt_tokens") or 0 for u in usage)
             tout = sum(u.get("completion_tokens") or 0 for u in usage)

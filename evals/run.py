@@ -118,7 +118,7 @@ def main(argv=None) -> int:
     p.add_argument("--split", default="all", choices=["all", "dev", "holdout"])
     p.add_argument("--trials", type=int, default=1)
     p.add_argument("--limit", type=int)
-    p.add_argument("--concurrency", type=int, default=int(os.environ.get("EVAL_CONCURRENCY", 2)))
+    p.add_argument("--concurrency", type=int, default=int(os.environ.get("EVAL_CONCURRENCY", 1)))
     p.add_argument("--max-turns", type=int, default=30)
     p.add_argument("--prompt-version", default=os.environ.get("AGENT_PROMPT_VERSION", "v1"),
                    help="agent prompt file prompts/agent/<version>.yaml")

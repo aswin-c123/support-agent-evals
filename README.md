@@ -25,7 +25,7 @@ flowchart LR
 ```bash
 make setup                 # virtualenv + dependencies
 cp .env.example .env       # put GEMINI_API_KEY in .env (never commit it)
-make test                  # 47 offline tests, no key needed
+make test                  # offline tests, no key needed
 make smoke                 # 3 tasks against the real model
 make eval ARGS=--resume    # all 114 tasks; --resume finishes a run interrupted by rate limits
 make serve-mock            # API on :8000 with a fake model (no quota used)

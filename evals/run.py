@@ -143,10 +143,17 @@ def main(argv=None) -> int:
     run_id = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     out_dir = Path(a.out or ROOT / "results" / run_id)
     out_dir.mkdir(parents=True, exist_ok=True)
-    print(f"Running {len(tasks)} tasks x {a.trials} trials with {a.agent_model} -> {out_dir}")
+    print(f"Running {len(tasks)} tasks x {a.trials} trials with {cfg['agent_model']} "
+          f"(prompt {cfg['prompt_version']}) -> {out_dir}")
 
     traj_path = out_dir / "trajectories.jsonl"
     results, done = [], set()
+    if a.resume and (out_dir / "summary.json").exists():
+        old_cfg = json.loads((out_dir / "summary.json").read_text()).get("config", {})
+        changed = {k: (old_cfg.get(k), cfg[k]) for k in ("agent_model", "user_model", "prompt_version")
+                   if old_cfg.get(k) != cfg[k]}
+        if changed:
+            raise SystemExit(f"--resume with a different config would mix runs: {changed}. Use a new --out.")
     if a.resume and traj_path.exists():
         for line in traj_path.read_text().splitlines():
             r = json.loads(line)

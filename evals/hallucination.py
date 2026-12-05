@@ -56,8 +56,14 @@ def extract_entities(text: str) -> set[tuple[str, str]]:
     return out
 
 
+_BARE_ORDER = re.compile(r"(?<![#\w])W\d{7}\b")
+
+
 def _evidence_values(text: str) -> set[str]:
-    return {v for _, v in extract_entities(text)}
+    """Entity values in evidence. A customer who writes "W2378156" without the '#' still counts."""
+    vals = {v for _, v in extract_entities(text)}
+    vals |= {"#" + m for m in _BARE_ORDER.findall(text or "")}
+    return vals
 
 
 def fabricated_entities(traj: list[dict]) -> list[dict]:

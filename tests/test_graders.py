@@ -188,3 +188,10 @@ def test_report_and_diff(tmp_path):
     assert "overall" in render_diff(diff, "a", "b")
     fr = stats.flip_rate(a, b)
     assert fr["flip_rate"] == 0.5
+
+
+def test_bare_order_id_from_customer_is_evidence():
+    t = [{"role": "user", "content": "my order is W2378156"},
+         {"role": "assistant", "content": None, "tool_calls": [
+             {"id": "1", "name": "get_order_details", "arguments": {"order_id": "#W2378156"}}]}]
+    assert not fabricated_entities(t)

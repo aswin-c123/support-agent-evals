@@ -219,6 +219,50 @@ def _backoff(attempt: int, retry_after: float | None, base: float, cap: float) -
 
 
 # ---------------------------------------------------------------- public entry point
+class TokenRateLimiter:
+    """Client-side input-tokens-per-minute throttle, per model.
+
+    Free tiers cap input tokens per minute (Gemma 4 on the Gemini API: ~16k TPM). One agent turn
+    re-sends the policy and tool schemas (~5k tokens), so a fast eval blows the limit within a
+    conversation. Set LLM_TPM_LIMIT (e.g. 14000) to wait before a call instead of getting a 429.
+    Self-hosted models (hosted_vllm/) are never throttled.
+    """
+
+    def __init__(self, limit: int | None = None, clock: Callable[[], float] = time.monotonic,
+                 sleep: Callable[[float], None] = time.sleep, window_s: float = 60.0):
+        self.limit, self.clock, self.sleep, self.window = limit, clock, sleep, window_s
+        self._log: dict[str, list[tuple[float, int]]] = {}
+        self._lock = threading.Lock()
+
+    @staticmethod
+    def estimate(messages: list[dict], tools: list[dict] | None) -> int:
+        return len(json.dumps(messages, default=str)) // 4 + len(json.dumps(tools or [], default=str)) // 4
+
+    def acquire(self, model: str, tokens: int) -> float:
+        """Block until `tokens` fit in the last-minute budget for `model`; returns seconds waited."""
+        limit = self.limit if self.limit is not None else int(os.environ.get("LLM_TPM_LIMIT") or 0)
+        if not limit or model.startswith("hosted_vllm/"):
+            return 0.0
+        tokens = min(tokens, limit)  # a single oversized call still goes through once the window is empty
+        waited = 0.0
+        while True:
+            with self._lock:
+                now = self.clock()
+                log = [(t, n) for t, n in self._log.get(model, []) if now - t < self.window]
+                used = sum(n for _, n in log)
+                if used + tokens <= limit:
+                    log.append((now, tokens))
+                    self._log[model] = log
+                    return waited
+                wait = self.window - (now - log[0][0]) + 0.05
+                self._log[model] = log
+            self.sleep(wait)
+            waited += wait
+
+
+TPM = TokenRateLimiter()
+
+
 def complete(
     model: str,
     messages: list[dict],
@@ -255,6 +299,7 @@ def complete(
             continue
         for attempt in range(max_retries + 1):
             total_attempts += 1
+            TPM.acquire(m, TokenRateLimiter.estimate(messages, tools))
             try:
                 out = raw_call(model=m, messages=messages, tools=tools, temperature=temperature, timeout=timeout)
             except Exception as exc:  # noqa: BLE001

@@ -55,13 +55,15 @@ flowchart LR
 - **Success: 0% on 4 dev tasks** (1 more task excluded as an infra error: vLLM stopped mid-run). With n = 4 this only says "a 1.5B model can't do these tasks", which is expected; it's a smoke test of the pipeline, not a benchmark.
 - **Why it fails** (pass rate by grader): it never reached the right final database state, never picked the right tools with the right arguments, and passed the hallucination and communicate-info checks only half the time. It did pass the policy and efficiency checks on every task.
 - **Chat with the same model** (screenshot below): it found the right user from the email and the right order, but called the user ID an "order number" and said a delivered order was "ready for pickup". The README keeps the transcript as it happened.
-- **Not run yet:** the Gemma 4 and Gemini comparison runs stopped on the free-tier daily quota (429). They're next once the quota resets.
+- **Chat with Gemini 3.5 Flash** (the default agent model, `docs/images/chat-gemini.png`, 7 model calls): found the right customer and order, said it was delivered, and every detail it gave (tracking number, address, 3 items and prices, $514.48 total, PayPal) matches the store data. No invented facts.
+- **Not run yet:** a Gemma 4 comparison. Gemma's free tier allows ~16k input tokens per minute and each agent turn sends ~5k, so a normal-speed eval gets 429s in the first conversation. `LLM_TPM_LIMIT=14000` now makes the gateway wait instead; the run is next.
+- **Local model speed:** ~34 output tokens/s, ~0.4 s to first token, 2.0 GB of 4 GB VRAM.
 
 ## Screenshots
 
 Which images are real and which are not:
 
-- **Real model output:** the chat screenshot (Qwen2.5-1.5B on the local GPU) and the eval chart in "First results".
+- **Real model output:** the two chat screenshots (Gemini 3.5 Flash, and Qwen2.5-1.5B on the local GPU) and the eval chart in "First results".
 - **Mock mode (fake model, canned reply, no API calls):** the Grafana, Prometheus and API screenshots. They were taken after a one-off burst of 30 simulated conversations, to show the monitoring stack working. They say nothing about answer quality.
 - **Why the Grafana lines drop and then go flat:** every panel is a 5-minute rolling rate. The 30 conversations arrived in a burst and then traffic stopped, so the rate falls off as the burst leaves the window. With no traffic the panels show nothing (Fallback rate: "No data"). On your own machine they only look like this if you send the same burst.
 - **Why the latency lines are flat steps:** p50/p95/p99 are estimated from histogram buckets (0.5, 1, 2, 4, 8 s ...). With only a few dozen requests, Prometheus interpolates inside a bucket, so you get straight lines instead of a curve.
@@ -83,7 +85,11 @@ Which images are real and which are not:
 
   ![API docs](docs/images/api-docs.png)
 
-- **Chatbot (terminal, `scripts/chat.py`), real conversation with Qwen2.5-1.5B on vLLM:** tool calls are shown inline; the wording mistakes are the model's own.
+- **Chatbot (terminal, `scripts/chat.py`), real conversation with Gemini 3.5 Flash** (the default agent): tool calls are shown inline.
+
+  ![Chat with Gemini](docs/images/chat-gemini.png)
+
+- **Same conversation with Qwen2.5-1.5B on vLLM (local GPU):** same lookups, but the wording mistakes ("order number" for a user ID, "ready for pickup" for a delivered order) are the small model's own.
 
   ![Chat](docs/images/chat.png)
 

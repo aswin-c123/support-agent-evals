@@ -95,3 +95,24 @@ def test_eval_plot_from_outcomes(tmp_path):
     res = plot([run], out)
     assert out.stat().st_size > 1000
     assert res[str(run)]["graders"] == {"db_state": 0.5, "policy": 1.0}
+
+
+def test_tpm_limiter_waits_instead_of_429():
+    from support_agent.llm import TokenRateLimiter
+
+    now = [0.0]
+    slept = []
+
+    def sleep(s):
+        slept.append(s)
+        now[0] += s
+
+    lim = TokenRateLimiter(limit=10_000, clock=lambda: now[0], sleep=sleep)
+    assert lim.acquire("gemini/gemma-4-26b-a4b-it", 5000) == 0
+    assert lim.acquire("gemini/gemma-4-26b-a4b-it", 5000) == 0
+    now[0] = 10.0
+    waited = lim.acquire("gemini/gemma-4-26b-a4b-it", 5000)  # third call must wait for the first to age out
+    assert 49 < waited < 51 and now[0] >= 60
+    assert lim.acquire("gemini/other-model", 5000) == 0  # budgets are per model
+    assert lim.acquire("hosted_vllm/x", 10**6) == 0       # self-hosted is never throttled
+    assert TokenRateLimiter(limit=0).acquire("gemini/x", 10**6) == 0

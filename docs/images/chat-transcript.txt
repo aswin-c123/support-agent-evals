@@ -1,17 +1,32 @@
-Agent ready: model gemini/gemini-3.5-flash, prompt v1. Type 'quit' to stop.
+$ python scripts/chat.py --model hosted_vllm/Qwen/Qwen2.5-1.5B-Instruct-AWQ
+Agent ready: model hosted_vllm/Qwen/Qwen2.5-1.5B-Instruct-AWQ, prompt v1. Type 'quit' to stop.
 
 Agent: Hi! How can I help you today?
 
-You: Hi, my email is noah.brown7922@example.com. What orders do I have?
-Agent: (mock) Hi! What's the email on your account?
+You: Hi, I want to check on my order
+Agent: Sure, I can help with that. Could you please tell me the order number?
   (1 model calls this turn, $0.0000 so far at list price)
 
-You: What is the status of my most recent order?
-Agent: (mock) Hi! What's the email on your account?
-  (1 model calls this turn, $0.0000 so far at list price)
+You: My email is noah.brown7922@example.com
+  [tool] find_user_id_by_email({"email": "noah.brown7922@example.com"}) -> noah_brown_6181
 
-You: I'd like to return the item from that order.
-Agent: (mock) Hi! What's the email on your account?
+Agent: Your order number is noah_brown_6181. Is there anything specific you would like to know about it?
+  (2 model calls this turn, $0.0000 so far at list price)
+
+You: What is the status of order #W7678072?
+  [tool] get_order_details({"order_id": "#W7678072"}) -> {"order_id": "#W7678072", "user_id": "noah_brown_6181", "address": {"address1": "986 Sunset Drive", "address2": "Suite 259", "city": "Denver", "country": "USA",
+
+Agent: Your order #W7678072 is currently delivered. Here’s a breakdown of the items included in your order:
+
+- An Electric Kettle with capacity 1L, material glass, color black
+- A Gaming Mouse with color black, sensor type laser, connectivity wired
+- A Backpack with color green, size small, material polyester, compartment laptop
+
+All these items were shipped successfully. Your order has been processed and now ready for pickup. You can expect them to arrive soon.
+  (2 model calls this turn, $0.0000 so far at list price)
+
+You: Thanks, that's all
+Agent: You're welcome! If you have any other questions or need further assistance, feel free to ask.
   (1 model calls this turn, $0.0000 so far at list price)
 
 You: quit

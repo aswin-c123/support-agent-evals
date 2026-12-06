@@ -1,0 +1,107 @@
+{
+  "config": {
+    "agent_model": "hosted_vllm/Qwen/Qwen2.5-1.5B-Instruct-AWQ",
+    "user_model": "gemini/gemma-4-26b-a4b-it",
+    "temperature": null,
+    "user_temperature": 0.0,
+    "max_turns": 30,
+    "trials": 1,
+    "prompt_version": "v1",
+    "split": "dev",
+    "judges": []
+  },
+  "n_trials": 4,
+  "n_tasks": 4,
+  "infra_errors": 1,
+  "success_rate": 0.0,
+  "success_ci95": [
+    0.0,
+    0.0
+  ],
+  "pass_hat_k": {
+    "1": 0.0
+  },
+  "pass_at_k": {
+    "1": 0.0
+  },
+  "by_split": {
+    "dev": {
+      "n_trials": 4,
+      "success_rate": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "by_category": {
+    "exchange": {
+      "n_trials": 2,
+      "success_rate": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ]
+    },
+    "modify_items": {
+      "n_trials": 1,
+      "success_rate": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ]
+    },
+    "return": {
+      "n_trials": 1,
+      "success_rate": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "by_difficulty": {
+    "hard": {
+      "n_trials": 2,
+      "success_rate": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ]
+    },
+    "medium": {
+      "n_trials": 2,
+      "success_rate": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "graders": {
+    "db_state": 0.0,
+    "communicate_info": 0.5,
+    "tool_selection": 0.0,
+    "arguments": 0.0,
+    "policy": 1.0,
+    "efficiency": 1.0,
+    "hallucination": 0.5,
+    "judge_claims": null,
+    "judge_refusal": null
+  },
+  "policy_violation_rate": 0.0,
+  "policy_rules_broken": {},
+  "tool_precision": 0.6665,
+  "tool_recall": 0.0435,
+  "schema_valid_rate": 1.0,
+  "step_ratio": 0.13,
+  "loop_rate": 0.0,
+  "fabricated_entity_rate": 0.5,
+  "fabricated_action_rate": 0.0,
+  "hallucination_rate_judge": null,
+  "claim_unsupported_rate_judge": null,
+  "total_cost": 0.0,
+  "cost_per_success": null,
+  "latency_p50_s": 200.06,
+  "latency_p95_s": 257.44
+}

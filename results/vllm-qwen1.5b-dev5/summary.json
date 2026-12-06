@@ -1,0 +1,50 @@
+{
+  "config": {
+    "agent_model": "hosted_vllm/Qwen/Qwen2.5-1.5B-Instruct-AWQ",
+    "user_model": "gemini/gemma-4-26b-a4b-it",
+    "temperature": null,
+    "user_temperature": 0.0,
+    "max_turns": 30,
+    "trials": 1,
+    "prompt_version": "v1",
+    "split": "dev",
+    "judges": []
+  },
+  "n_trials": 4,
+  "n_tasks": 4,
+  "success_rate": 0.0,
+  "errors": 1,
+  "total_cost": 0.0,
+  "by": {
+    "split": {
+      "dev": {
+        "n": 4,
+        "success_rate": 0.0
+      }
+    },
+    "category": {
+      "exchange": {
+        "n": 2,
+        "success_rate": 0.0
+      },
+      "modify_items": {
+        "n": 1,
+        "success_rate": 0.0
+      },
+      "return": {
+        "n": 1,
+        "success_rate": 0.0
+      }
+    },
+    "difficulty": {
+      "hard": {
+        "n": 2,
+        "success_rate": 0.0
+      },
+      "medium": {
+        "n": 2,
+        "success_rate": 0.0
+      }
+    }
+  }
+}

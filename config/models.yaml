@@ -24,7 +24,7 @@ models:
   # Self-hosted on your own GPU with vLLM (ops/vllm/README.md). $0 per token, but you pay for the
   # machine: see `make breakeven`. Uncomment once vLLM is running and you have a matrix run for it
   # (routers need every pool model in the matrix).
-  # - name: hosted_vllm/Qwen/Qwen2.5-3B-Instruct-AWQ
+  # - name: hosted_vllm/Qwen/Qwen2.5-1.5B-Instruct-AWQ
   #   tier: small
   #   note: self-hosted, RTX 3050 4 GB
   #   input_per_1m: 0.0

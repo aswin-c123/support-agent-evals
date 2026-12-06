@@ -42,8 +42,8 @@ services:
         reservations:
           devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
     command: >
-      --model ${VLLM_MODEL:-Qwen/Qwen2.5-3B-Instruct-AWQ}
-      --served-model-name ${VLLM_MODEL:-Qwen/Qwen2.5-3B-Instruct-AWQ}
-      --max-model-len ${VLLM_MAX_LEN:-12288} --gpu-memory-utilization ${VLLM_GPU_UTIL:-0.85}
+      --model ${VLLM_MODEL:-Qwen/Qwen2.5-1.5B-Instruct-AWQ}
+      --served-model-name ${VLLM_MODEL:-Qwen/Qwen2.5-1.5B-Instruct-AWQ}
+      --max-model-len ${VLLM_MAX_LEN:-8192} --gpu-memory-utilization ${VLLM_GPU_UTIL:-0.95}
       --max-num-seqs 4 --enforce-eager
       --enable-auto-tool-choice --tool-call-parser hermes

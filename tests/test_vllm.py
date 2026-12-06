@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
 
-VLLM = "hosted_vllm/Qwen/Qwen2.5-3B-Instruct-AWQ"
+VLLM = "hosted_vllm/Qwen/Qwen2.5-1.5B-Instruct-AWQ"
 
 
 def test_provider_kwargs_points_litellm_at_vllm(monkeypatch):

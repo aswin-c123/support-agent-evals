@@ -12,8 +12,8 @@ prompt (policy + 16 tool schemas, about 5k tokens) on every turn. On 4 GB that m
 
 | Model | Weights | Notes |
 |---|---|---|
-| `Qwen/Qwen2.5-3B-Instruct-AWQ` (default) | ~2.1 GB | Best tool calling that fits. Try `VLLM_MAX_LEN=12288`. |
-| `Qwen/Qwen2.5-1.5B-Instruct-AWQ` | ~1.1 GB | Use if the 3B one runs out of memory. Weaker. |
+| `Qwen/Qwen2.5-1.5B-Instruct-AWQ` (default) | ~1.1 GB | Runs on the RTX 3050 laptop GPU at 8192 context, 1.9 GB VRAM in total. |
+| `Qwen/Qwen2.5-3B-Instruct-AWQ` | ~2.0 GB | Loads, but on 4 GB leaves no room for the KV cache (tested at 0.85 and 1.0 memory utilisation). Needs 6 GB+. |
 
 Expect a much lower success rate than Gemini 3.5 Flash: 1.5-3B models often skip policy checks
 or call tools with wrong arguments. That's the point of measuring it with the same evals
@@ -60,12 +60,12 @@ In `.env`:
 ```bash
 VLLM_API_BASE=http://localhost:8001/v1           # app in Docker + vLLM on host: http://host.docker.internal:8001/v1
                                                  # both in compose (--profile gpu): http://vllm:8000/v1
-DEFAULT_MODEL=hosted_vllm/Qwen/Qwen2.5-3B-Instruct-AWQ
+DEFAULT_MODEL=hosted_vllm/Qwen/Qwen2.5-1.5B-Instruct-AWQ
 ```
 
 `DEFAULT_MODEL` makes the service use vLLM for every session that doesn't ask for a model.
 Leave it empty to keep Gemini as primary and only pick vLLM per request
-(`"model": "hosted_vllm/Qwen/Qwen2.5-3B-Instruct-AWQ"` in `/v1/chat`).
+(`"model": "hosted_vllm/Qwen/Qwen2.5-1.5B-Instruct-AWQ"` in `/v1/chat`).
 If vLLM is down, the fallbacks in `config/service.yaml` take over and `/readyz` still answers.
 
 To add vLLM as a *fallback* instead (e.g. when the Gemini free quota runs out), put
@@ -74,8 +74,8 @@ To add vLLM as a *fallback* instead (e.g. when the Gemini free quota runs out), 
 Other entry points:
 
 ```bash
-python scripts/chat.py --model hosted_vllm/Qwen/Qwen2.5-3B-Instruct-AWQ      # terminal chat
-python -m evals.run --split dev --limit 5 --agent-model hosted_vllm/Qwen/Qwen2.5-3B-Instruct-AWQ \
+python scripts/chat.py --model hosted_vllm/Qwen/Qwen2.5-1.5B-Instruct-AWQ      # terminal chat
+python -m evals.run --split dev --limit 5 --agent-model hosted_vllm/Qwen/Qwen2.5-1.5B-Instruct-AWQ \
     --out results/vllm-qwen3b                                                  # evals: no quota used
 ```
 
@@ -98,7 +98,8 @@ quota, no rate limits and data staying on your machine, not money.
 
 | Symptom | Fix |
 |---|---|
-| `CUDA out of memory` at startup | Lower `VLLM_MAX_LEN` (8192), or `VLLM_GPU_UTIL=0.9`, or use the 1.5B model. Close games/browsers using the GPU. |
+| `CUDA out of memory` / no KV cache at startup | Lower `VLLM_MAX_LEN` (4096), or use a smaller model. Close games/browsers using the GPU. |
+| GPU disappears (`nvidia-smi` fails, "GPU access blocked by the operating system") | Laptop on battery or after sleep: plug in the charger, set GPU mode to Standard/Ultimate (Armoury Crate), restart Windows. Sleep doesn't bring it back. |
 | `max_model_len ... larger than KV cache` | Same as above: lower `VLLM_MAX_LEN`. |
 | Agent errors `context length exceeded` | Long conversation outgrew `VLLM_MAX_LEN`. Raise it if memory allows, or accept it: the fallback takes the turn. |
 | Tool calls come back as plain text | Check `--enable-auto-tool-choice --tool-call-parser hermes` are set (they are in `serve.sh`). |

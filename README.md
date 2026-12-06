@@ -4,7 +4,7 @@ A tool-using customer support agent for an online store (cancellations, returns,
 
 It follows the "build all three as one system" plan in [ship-ai-projects](https://github.com/rasswanth-lyzr/ship-ai-projects): Project 02 (Agent Evals, option A), Project 01 (LLM Ops, workload C) and Project 03 (Auto Routing).
 
-> **Status:** code complete and covered by offline tests (no model calls). **No headline numbers yet:** the baseline eval, judge validation and routing matrix need real model runs (see "Next steps"). Every number in this README will come with a baseline, a sample size and a CI.
+> **Status:** all three projects are built, covered by 61 offline tests, and running on a laptop: the agent service, Prometheus/Grafana and a self-hosted model on an RTX 3050 with vLLM. **First real numbers are in, but they are tiny** (4 tasks, one small local model). The full baseline needs several days of free-tier quota; see "Next steps". Every headline number will come with a baseline, a sample size and a CI.
 
 ```mermaid
 flowchart LR
@@ -12,7 +12,7 @@ flowchart LR
     API --> RT{"Router (03)<br/>kNN, model=auto"}
     RT --> GW["Gateway<br/>retries, fallback, breaker"]
     GW --> M1[gemma-4 / flash-lite] & M2[gemini-3.5-flash] & M3[gemini-3.1-pro]
-    GW --> M0["Self-hosted vLLM<br/>Qwen2.5-3B AWQ, RTX 3050"]
+    GW --> M0["Self-hosted vLLM<br/>Qwen2.5-1.5B AWQ, RTX 3050"]
     GW -.->|failover| OR[OpenRouter free model]
     API --> AG["Agent (02)<br/>prompts/agent/vN.yaml + 16 tools"] --> DB[(SQLite store)]
     API --> OBS["Prometheus, Grafana, OTel traces (01)"]
@@ -22,9 +22,44 @@ flowchart LR
     EV --> MX[(Routing matrix)] --> RT
 ```
 
+## How it works
+
+- **A customer conversation** (`/v1/chat` or `scripts/chat.py`)
+  - The service checks the API key, rate limit, input size and the daily budget.
+  - It picks a prompt version (stable or canary, from `config/service.yaml`) and a model: the prompt's model, `DEFAULT_MODEL` (e.g. the local vLLM model), or `model="auto"` for the router.
+  - The agent reads the policy, calls tools against the store's SQLite database (find user, get order, cancel, return, exchange, change address ...) and answers.
+  - Every model call goes through the gateway: timeout, retries with backoff on retryable errors, then the fallback chain (Gemma 4 → OpenRouter free model → Flash-Lite), with a circuit breaker per model.
+  - Metrics go to Prometheus, spans to OpenTelemetry, and a sample of finished sessions is graded online; flagged ones land in a review queue.
+- **Offline evals** (`make eval`)
+  - 114 τ²-bench retail tasks; a simulated customer (an LLM with a hidden goal) talks to the agent.
+  - Each trial runs on a fresh copy of the database. Success = the final database matches the reference **and** the agent told the customer what it had to.
+  - Trajectory graders (tool choice, arguments, 7 policy rules, loops) and hallucination checks explain *why* a trial failed.
+  - `make report`, `make plot`, `make diff` turn runs into tables, charts and paired comparisons with CIs.
+- **Improvement loop**
+  - Read failures → label them into a taxonomy (`make taxonomy`) → fix the top category in a new prompt version → `make gate` re-runs dev and holdout and promotes only on a significant gain with no category regressing → entry in `CHANGELOG.md`.
+  - New failure modes from live traffic become regression tasks; the dataset version is bumped.
+- **Release**
+  - CI runs the tests on every PR and the eval gate on PRs labelled `run-evals`; `main` publishes a Docker image to GHCR.
+  - A new prompt goes out as a canary by editing `config/service.yaml` (hot reload); `make rollback` sends all traffic back to stable.
+- **Routing**
+  - One eval run per pool model builds a routing matrix (task × model → success, cost).
+  - kNN and logistic-regression routers are compared with fixed, static, random and oracle baselines; the chosen router serves `model="auto"`.
+- **Self-hosting**
+  - vLLM serves an open-weights model on your own GPU (`make vllm`); the agent uses it as `hosted_vllm/<model>`, with the cloud models as fallbacks. `make breakeven` says when that's cheaper than an API.
+
+## First results
+
+![Eval results](docs/images/eval-results.png)
+
+- **Run:** `results/vllm-qwen1.5b-dev5`. Agent = Qwen2.5-1.5B-Instruct (AWQ) on vLLM on an RTX 3050 laptop GPU (4 GB, 1.9 GB used, 8192-token context); simulated customer = Gemma 4 (Gemini API).
+- **Success: 0% on 4 dev tasks** (1 more task excluded as an infra error: vLLM stopped mid-run). With n = 4 this only says "a 1.5B model can't do these tasks", which is expected; it's a smoke test of the pipeline, not a benchmark.
+- **Why it fails** (pass rate by grader): it never reached the right final database state, never picked the right tools with the right arguments, and passed the hallucination and communicate-info checks only half the time. It did pass the policy and efficiency checks on every task.
+- **Chat with the same model** (screenshot below): it found the right user from the email and the right order, but called the user ID an "order number" and said a delivered order was "ready for pickup". The README keeps the transcript as it happened.
+- **Not run yet:** the Gemma 4 and Gemini comparison runs stopped on the free-tier daily quota (429). They're next once the quota resets.
+
 ## Screenshots
 
-These were taken with the service in mock mode (a fake model, no API calls) after 30 simulated conversations, so the numbers show the plumbing working, not real model performance.
+The dashboards were taken with the service in mock mode (a fake model, no API calls) after 30 simulated conversations, so they show the plumbing working, not real model performance. The chat is real, on the local GPU model.
 
 - **LLM Ops dashboard (Grafana):** request rate, chat latency p50/p95/p99 against the 30 s SLO, errors by class, fallback rate, tokens and spend per hour.
 
@@ -42,7 +77,7 @@ These were taken with the service in mock mode (a fake model, no API calls) afte
 
   ![API docs](docs/images/api-docs.png)
 
-- **Chatbot (terminal, `scripts/chat.py`):**
+- **Chatbot (terminal, `scripts/chat.py`), real conversation with Qwen2.5-1.5B on vLLM:** tool calls are shown inline; the wording mistakes are the model's own.
 
   ![Chat](docs/images/chat.png)
 
@@ -108,6 +143,7 @@ Tracked against the "artifacts to commit" lists in the three briefs. `[x]` is do
 - [x] `RUNBOOK.md` and a postmortem (`postmortems/001-free-tier-quota-blocked-baseline.md`)
 - [x] CI with an eval gate (`.github/workflows/ci.yml`) and image publish to GHCR
 - [x] Self-hosted serving with vLLM (`ops/vllm/`) and a break-even calculator (`make breakeven`)
+- [x] First real run committed (`results/vllm-qwen1.5b-dev5`) with report and chart
 - [ ] `README.md` headline numbers, each with a baseline
 - [ ] `results/` with baseline and current eval JSON, plus k6 load-test output
 - [x] Grafana screenshot (mock traffic, above)
@@ -136,6 +172,7 @@ Tracked against the "artifacts to commit" lists in the three briefs. `[x]` is do
 
 ## Next steps (needs real model runs; on the free tier, spread over several days with `--resume`)
 
+1. Comparison runs on 5 dev tasks once the quota resets (Gemma 4 and Gemini 3.5 Flash as the agent), then `make plot RUNS="results/vllm-qwen1.5b-dev5 results/<run>"`.
 1. `make smoke`, then a baseline: `make eval ARGS="--resume --out results/baseline"`; commit `results/baseline/{summary,outcomes,report}*`.
 2. Noise floor: a second identical run, then `make flip A=results/baseline B=results/baseline-2`.
 3. Judges: `make label RUN=results/baseline`, then `make validate-judge RUN=results/baseline`.

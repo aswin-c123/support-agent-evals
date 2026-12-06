@@ -1,0 +1,41 @@
+$ python scripts/chat.py
+Agent ready: model gemini/gemini-3.5-flash, prompt v1. Type 'quit' to stop.
+
+Agent: Hi! How can I help you today?
+
+You: Hi, I want to check on my order
+Agent: Hello! I'd be happy to help you check on your order. 
+
+To get started, could you please provide your email address (or your full name and zip code) so I can verify your account?
+  (1 model calls this turn, $0.0038 so far at list price)
+
+You: My email is noah.brown7922@example.com
+  [tool] find_user_id_by_email({"email": "noah.brown7922@example.com"}) -> noah_brown_6181
+  [tool] get_user_details({"user_id": "noah_brown_6181"}) -> {"user_id": "noah_brown_6181", "name": {"first_name": "Noah", "last_name": "Brown"}, "address": {"address1": "986 Sunset Drive", "address2": "Suite 259", "city"
+  [tool] get_order_details({"order_id": "#W7678072"}) -> {"order_id": "#W7678072", "user_id": "noah_brown_6181", "address": {"address1": "986 Sunset Drive", "address2": "Suite 259", "city": "Denver", "country": "USA",
+
+Agent: Thank you for verifying your identity, Noah.
+
+I found order **#W7678072** associated with your account. Here are the details:
+
+- **Status:** Delivered
+- **Tracking ID:** 517177699738
+- **Shipping Address:** 986 Sunset Drive, Suite 259, Denver, CO 80279
+- **Items Ordered:**
+  1. **Electric Kettle** (1L, Black, Glass) — $146.98
+  2. **Gaming Mouse** (Black, Wired, Laser) — $162.15
+  3. **Backpack** (Green, Laptop compartment, Polyester, Small) — $205.35
+- **Total Paid:** $514.48 (via PayPal)
+
+Please let me know if you need any further assistance with this order or anything else!
+  (4 model calls this turn, $0.0200 so far at list price)
+
+You: What is the status of order #W7678072?
+Agent: Order **#W7678072** has been **delivered**.
+  (1 model calls this turn, $0.0241 so far at list price)
+
+You: Thanks, that's all
+Agent: You're very welcome! Have a wonderful day!
+  (1 model calls this turn, $0.0282 so far at list price)
+
+You: quit

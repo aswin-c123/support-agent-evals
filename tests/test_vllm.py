@@ -76,3 +76,22 @@ def test_vllm_check_reports_unreachable(monkeypatch, capsys):
     monkeypatch.setenv("VLLM_API_BASE", "http://127.0.0.1:9/v1")  # nothing listens on port 9
     assert check.main() == 1
     assert "not reachable" in capsys.readouterr().out
+
+
+def test_eval_plot_from_outcomes(tmp_path):
+    import json as _json
+
+    from evals.plot import bootstrap_ci, plot
+
+    run = tmp_path / "run-a"
+    run.mkdir()
+    rows = [{"task_id": f"t{i}", "trial": 0, "status": "ok", "success": i % 2 == 0,
+             "grades": {"db_state": {"pass": i % 2 == 0}, "policy": {"pass": True}}} for i in range(6)]
+    rows.append({"task_id": "t9", "trial": 0, "status": "error", "success": False, "grades": {}})
+    (run / "outcomes.jsonl").write_text("\n".join(_json.dumps(r) for r in rows))
+    m, lo, hi = bootstrap_ci([r for r in rows if r["status"] != "error"])
+    assert m == 0.5 and 0 <= lo <= m <= hi <= 1
+    out = tmp_path / "chart.png"
+    res = plot([run], out)
+    assert out.stat().st_size > 1000
+    assert res[str(run)]["graders"] == {"db_state": 0.5, "policy": 1.0}

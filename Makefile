@@ -4,7 +4,7 @@ TRIALS ?= 1
 ARGS ?=
 .DEFAULT_GOAL := test
 
-.PHONY: vllm vllm-check breakeven setup data test eval eval-dev smoke report diff flip gate label validate-judge taxonomy \
+.PHONY: plot vllm vllm-check breakeven setup data test eval eval-dev smoke report diff flip gate label validate-judge taxonomy \
 	serve serve-mock up rollback matrix router router-demo traffic triage load clean
 
 serve:            ## run the API locally (live models)
@@ -36,6 +36,9 @@ triage:           ## review live sessions flagged by online evals
 
 load:             ## k6 load test against a running service: make load KEY=...
 	k6 run -e BASE=http://localhost:8000 -e KEY=$(KEY) ops/k6/load.js
+
+plot:             ## eval charts for the README: make plot RUNS="results/a results/b"
+	$(PY) -m evals.plot $(RUNS)
 
 vllm:             ## start vLLM on your GPU (Linux/WSL2): see ops/vllm/README.md
 	ops/vllm/serve.sh

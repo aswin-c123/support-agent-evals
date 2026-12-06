@@ -33,6 +33,7 @@ CATEGORIES = {
     "looped": "Repeated calls or ran out of steps",
     "misread_user": "Misunderstood what the customer wanted",
     "user_sim_error": "The simulated customer went off-script (not an agent failure)",
+    "false_alarm": "Online grader flagged a live session that was actually fine (grader precision)",
 }
 
 

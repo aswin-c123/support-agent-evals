@@ -127,9 +127,12 @@ class StaticTableRouter(Router):
             by_type[classify_task_type(p["text"])].append(p)
         self.table = {}
         for t, ps in by_type.items():
-            stats = {m: (np.mean([p["models"][m]["p_correct"] for p in ps if m in p["models"]]),
-                         np.mean([p["models"][m]["cost"] for p in ps if m in p["models"]])) for m in self.models}
-            self.table[t] = {m: (float(a), float(b)) for m, (a, b) in stats.items()}
+            row = {}
+            for m in self.models:
+                have = [p["models"][m] for p in ps if m in p["models"]]
+                row[m] = ((float(np.mean([h["p_correct"] for h in have])), float(np.mean([h["cost"] for h in have])))
+                          if have else (self.mean_p[m], self.mean_cost[m]))
+            self.table[t] = row
         return self
 
     def scores(self, text):

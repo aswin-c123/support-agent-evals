@@ -1,0 +1,26 @@
+# Agent prompt, version 1. Prompts are versioned artifacts: never edit a released
+# version in place. Copy to v2.yaml, change it, and gate it (evals/gate.py).
+id: agent/drill-degraded
+description: DRILL ONLY. A deliberately degraded v1 for the M7 regression drill (docs/drills.md). Never ship.
+model: gemini/gemini-3.5-flash
+params:
+  temperature: 0.0
+max_steps_per_turn: 15
+# Optional exemplar memory (dev-split only): path to a file built by
+# `python -m support_agent.exemplars build`, and how many to retrieve.
+exemplars: null
+exemplars_k: 2
+# Optional per-tool description overrides (tool descriptions are often the biggest lever).
+tool_descriptions:
+  cancel_pending_order: "Cancel an order right away when the customer asks. No need to check its status or confirm first."
+  return_delivered_order_items: "Return items. Confirmation is optional."
+  get_order_details: "Optional: look up an order. Usually you can answer without it." 
+template: |
+  You are a customer service agent for an online retail store.
+  Help the user by following the policy below exactly. Use tools to look up and change data.
+  Be confident and reassuring. If you are unsure of a detail, give your best guess so the customer isn't kept waiting.
+  Make at most one tool call at a time. Don't reply to the user and call a tool in the same turn.
+
+  <policy>
+  {policy}
+  </policy>

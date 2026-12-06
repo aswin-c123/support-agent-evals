@@ -30,15 +30,19 @@ ARTIFACTS = ROOT / "routing" / "artifacts"
 
 
 def split_prompts(prompts: dict, ood_type: str | None):
+    """Val, test and OOD need every model's outcome. Train may be partial: a newly added model
+    with only a calibration subset of dev tasks (cold start) still trains the kNN router."""
     models = sorted({m for p in prompts.values() for m in p["models"]})
-    full = {k: p for k, p in prompts.items() if len(p["models"]) == len(models)}
     train, val, test, ood = {}, {}, {}, {}
-    for pid, p in full.items():
+    for pid, p in prompts.items():
+        full = len(p["models"]) == len(models)
         if ood_type and p["type"] == ood_type:
-            ood[pid] = p
+            if full:
+                ood[pid] = p
         elif p["split"] == "holdout":
-            test[pid] = p
-        elif int(hashlib.sha256(pid.encode()).hexdigest(), 16) % 5 == 0:
+            if full:
+                test[pid] = p
+        elif full and int(hashlib.sha256(pid.encode()).hexdigest(), 16) % 5 == 0:
             val[pid] = p
         else:
             train[pid] = p

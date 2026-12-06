@@ -78,7 +78,12 @@ def add(draft_path: str, tasks_path: Path = TASKS) -> str:
     from support_agent.db import RetailDB
     from support_agent.tools import RetailTools, WRITE_TOOLS
 
-    task = json.loads(Path(draft_path).read_text())
+    raw = Path(draft_path).read_text()
+    task = json.loads(raw)
+    if "_todo" in task or '"EDIT' in raw:
+        raise SystemExit("Draft still has EDIT placeholders or a _todo note; finish editing it first.")
+    if not task["expected"]["actions"] and not task["expected"].get("communicate_info"):
+        print("Warning: no reference actions; the task will only pass if the agent changes nothing.")
     task.pop("_failure_summary", None)
     if task.get("split") != "dev":
         raise SystemExit("New tasks must be in the dev split.")

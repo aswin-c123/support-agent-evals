@@ -5,7 +5,7 @@ ARGS ?=
 .DEFAULT_GOAL := test
 
 .PHONY: setup data test eval eval-dev smoke report diff flip gate label validate-judge taxonomy \
-	serve serve-mock up rollback matrix router router-demo load clean
+	serve serve-mock up rollback matrix router router-demo traffic triage load clean
 
 serve:            ## run the API locally (live models)
 	PYTHONPATH=src:. $(PY) -m uvicorn service.app:app --port 8000 --reload
@@ -27,6 +27,12 @@ router:           ## evaluate routers vs baselines, write reports/routing.md, pr
 
 router-demo:      ## 50 holdout prompts through model=auto (offline replay)
 	$(PY) -m routing.demo --n 50
+
+traffic:          ## simulated customers against the running service: make traffic KEY=... N=20
+	$(PY) -m ops.simulate_traffic --key $(KEY) --n $(or $(N),20)
+
+triage:           ## review live sessions flagged by online evals
+	$(PY) -m evals.triage_queue
 
 load:             ## k6 load test against a running service: make load KEY=...
 	k6 run -e BASE=http://localhost:8000 -e KEY=$(KEY) ops/k6/load.js

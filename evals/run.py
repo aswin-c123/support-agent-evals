@@ -41,6 +41,21 @@ def load_tasks(path: Path = TASKS, split: str | None = None, limit: int | None =
     return tasks[:limit] if limit else tasks
 
 
+def calibration_subset(tasks: list[dict], n: int) -> list[dict]:
+    """n dev tasks spread across categories, deterministic. Used to cold-start a new model in the router."""
+    import hashlib
+    by_cat: dict[str, list[dict]] = {}
+    for t in sorted((t for t in tasks if t["split"] == "dev"),
+                    key=lambda t: hashlib.sha256(t["id"].encode()).hexdigest()):
+        by_cat.setdefault(t["tags"]["category"], []).append(t)
+    picked: list[dict] = []
+    while len(picked) < n and any(by_cat.values()):
+        for cat in sorted(by_cat):
+            if by_cat[cat] and len(picked) < n:
+                picked.append(by_cat[cat].pop(0))
+    return picked
+
+
 def run_trial(task: dict, trial: int, base_db: RetailDB, cfg: dict, agent_fn=None, user_fn=None) -> dict:
     db = base_db.clone()
     kwargs = {"model_fn": agent_fn} if agent_fn else {}
@@ -118,6 +133,7 @@ def main(argv=None) -> int:
     p.add_argument("--split", default="all", choices=["all", "dev", "holdout"])
     p.add_argument("--trials", type=int, default=1)
     p.add_argument("--limit", type=int)
+    p.add_argument("--calibration", type=int, help="run only N dev tasks spread across categories (router cold start)")
     p.add_argument("--concurrency", type=int, default=int(os.environ.get("EVAL_CONCURRENCY", 1)))
     p.add_argument("--max-turns", type=int, default=30)
     p.add_argument("--prompt-version", default=os.environ.get("AGENT_PROMPT_VERSION", "v1"),
@@ -137,6 +153,9 @@ def main(argv=None) -> int:
            "prompt_version": spec.version, "split": a.split,
            "judges": [j for j in a.judges.split(",") if j]}
     tasks = load_tasks(split=a.split, limit=a.limit)
+    if a.calibration:
+        tasks = calibration_subset(load_tasks(), a.calibration)
+        cfg["split"] = f"calibration-{a.calibration}"
     base_db = RetailDB.from_json(DATA / "db.json")
     set_base_db(base_db)
 

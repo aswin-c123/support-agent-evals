@@ -46,6 +46,7 @@ make up                    # app + Prometheus (:9090) + Grafana (:3000) via dock
 | Judge validation: hand labels, TPR/TNR/κ, bias probes | `evals/judge_validation.py` → `docs/judge-validation.md` |
 | Failure taxonomy | `evals/taxonomy.py` → `docs/failure-taxonomy.md` |
 | Improvement gate + changelog, regression tasks, exemplar memory | `evals/gate.py`, `evals/regression_tasks.py`, `src/support_agent/exemplars.py` |
+| Online evals: simulated live traffic, sampled reference-free grading, review-queue triage | `ops/simulate_traffic.py`, `service/online_eval.py`, `evals/triage_queue.py` |
 
 `success` = final DB state matches the replayed reference actions **and** the required info was communicated. Everything else is diagnostics. Infra errors (rate limits) are excluded and reported separately.
 
@@ -59,7 +60,7 @@ make up                    # app + Prometheus (:9090) + Grafana (:3000) via dock
 - **Canary and rollback**: `config/service.yaml` sets stable/canary prompt and weight; the service hot-reloads it, so `make rollback` needs no rebuild.
 - **Observability**: Prometheus metrics, Grafana dashboard `ops/grafana/support-agent.json`, burn-rate, latency, cost-spike, fallback and online-hallucination alerts in `ops/alerts.yml`, OpenTelemetry GenAI spans (set `OTEL_EXPORTER_OTLP_ENDPOINT`, e.g. Langfuse).
 - **CI** (`.github/workflows/ci.yml`): tests on every PR; the eval gate runs on PRs labelled `run-evals` and fails on a >2 pt drop or >15% cost/latency rise vs `results/baseline`.
-- **Load test**: `ops/k6/load.js`. **Runbook**: `RUNBOOK.md`. **Postmortems**: `postmortems/`.
+- **Load test**: `ops/k6/load.js`. **Runbook**: `RUNBOOK.md`. **Postmortems**: `postmortems/`. **Drills** (online-eval regression, failover, canary rollback): `docs/drills.md`.
 
 ## Project 03: Auto routing
 
@@ -68,6 +69,7 @@ make up                    # app + Prometheus (:9090) + Grafana (:3000) via dock
 - Routers: kNN (TF-IDF, k tuned on val) and logistic regression, against always-cheapest, always-best, random at matched cost, static task-type table and oracle: `routing/routers.py`, `routing/evaluate.py` → `reports/routing.md`, `reports/pareto.png`.
 - Splits reuse the eval splits (test = holdout) plus one task type held out as OOD. Reports cost savings at parity, quality vs the static table, oracle gap closed, ECE, overhead and CIs.
 - Serving: `model="auto" | "auto:cheap|balanced|quality"`, decision log, next-best fallback, shadow-eval promotion (`make router`), offline demo (`make router-demo`).
+- Adding a model with a small calibration run (`--calibration 30`): `docs/adding-a-model.md`.
 
 ## Next steps (needs real model runs; on the free tier, spread over several days with `--resume`)
 
@@ -76,7 +78,7 @@ make up                    # app + Prometheus (:9090) + Grafana (:3000) via dock
 3. Judges: `make label RUN=results/baseline`, then `make validate-judge RUN=results/baseline`.
 4. Error analysis: `make taxonomy RUN=results/baseline`; fix the top category in `prompts/agent/v2.yaml`; `make gate A=... B=...`.
 5. Routing: one run per pool model (`--agent-model ... --out results/m-<name>`), `make matrix RUNS="results/m-*"`, `make router`.
-6. Service: `make up`, k6 load test, a fallback drill (bad primary key) and a canary rollback drill.
+6. Service: `make up`, k6 load test, then the three drills in `docs/drills.md`.
 
 ## Data and credits
 

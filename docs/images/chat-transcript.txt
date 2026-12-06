@@ -1,0 +1,17 @@
+Agent ready: model gemini/gemini-3.5-flash, prompt v1. Type 'quit' to stop.
+
+Agent: Hi! How can I help you today?
+
+You: Hi, my email is noah.brown7922@example.com. What orders do I have?
+Agent: (mock) Hi! What's the email on your account?
+  (1 model calls this turn, $0.0000 so far at list price)
+
+You: What is the status of my most recent order?
+Agent: (mock) Hi! What's the email on your account?
+  (1 model calls this turn, $0.0000 so far at list price)
+
+You: I'd like to return the item from that order.
+Agent: (mock) Hi! What's the email on your account?
+  (1 model calls this turn, $0.0000 so far at list price)
+
+You: quit

@@ -4,7 +4,7 @@ TRIALS ?= 1
 ARGS ?=
 .DEFAULT_GOAL := test
 
-.PHONY: setup data test eval eval-dev smoke report diff flip gate label validate-judge taxonomy \
+.PHONY: vllm vllm-check breakeven setup data test eval eval-dev smoke report diff flip gate label validate-judge taxonomy \
 	serve serve-mock up rollback matrix router router-demo traffic triage load clean
 
 serve:            ## run the API locally (live models)
@@ -36,6 +36,15 @@ triage:           ## review live sessions flagged by online evals
 
 load:             ## k6 load test against a running service: make load KEY=...
 	k6 run -e BASE=http://localhost:8000 -e KEY=$(KEY) ops/k6/load.js
+
+vllm:             ## start vLLM on your GPU (Linux/WSL2): see ops/vllm/README.md
+	ops/vllm/serve.sh
+
+vllm-check:       ## is vLLM up, which model, KV-cache use (generates nothing)
+	$(PY) -m ops.vllm.check
+
+breakeven:        ## self-host vs API cost: make breakeven ARGS="--tokens-per-s 60"
+	$(PY) -m ops.breakeven $(ARGS)
 
 setup:            ## create the virtualenv and install dependencies
 	python3 -m venv .venv

@@ -1,5 +1,7 @@
 # docker compose up --build   -> app :8000, Prometheus :9090, Grafana :3000 (admin/admin)
 # Set LLM_MODE=mock in .env to run without model calls.
+# With an NVIDIA GPU: docker compose --profile gpu up  -> also vLLM on :8001 (see ops/vllm/README.md),
+# then set VLLM_API_BASE=http://vllm:8000/v1 and DEFAULT_MODEL=hosted_vllm/<model> in .env.
 services:
   app:
     build:
@@ -8,6 +10,7 @@ services:
         GIT_SHA: ${GIT_SHA:-unknown}
     env_file: .env
     ports: ["8000:8000"]
+    extra_hosts: ["host.docker.internal:host-gateway"]   # reach vLLM running on the host (Linux)
     volumes:
       - ./config:/app/config          # edit service.yaml for canary/rollback without a rebuild
       - ./routing/artifacts:/app/routing/artifacts
@@ -18,6 +21,7 @@ services:
       - ./ops/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./ops/alerts.yml:/etc/prometheus/alerts.yml:ro
     ports: ["9090:9090"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
   grafana:
     image: grafana/grafana:12.2.0
     environment:
@@ -26,3 +30,20 @@ services:
       - ./ops/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./ops/grafana:/var/lib/grafana/dashboards:ro
     ports: ["3000:3000"]
+  vllm:
+    profiles: ["gpu"]                 # only started with --profile gpu
+    image: vllm/vllm-openai:v0.34.0
+    ipc: host
+    ports: ["8001:8000"]
+    volumes:
+      - ~/.cache/huggingface:/root/.cache/huggingface   # download the model once
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
+    command: >
+      --model ${VLLM_MODEL:-Qwen/Qwen2.5-3B-Instruct-AWQ}
+      --served-model-name ${VLLM_MODEL:-Qwen/Qwen2.5-3B-Instruct-AWQ}
+      --max-model-len ${VLLM_MAX_LEN:-12288} --gpu-memory-utilization ${VLLM_GPU_UTIL:-0.85}
+      --max-num-seqs 4 --enforce-eager
+      --enable-auto-tool-choice --tool-call-parser hermes

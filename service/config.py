@@ -32,7 +32,9 @@ class Release:
 
 
 PROVIDER_KEYS = {"gemini": "GEMINI_API_KEY", "openrouter": "OPENROUTER_API_KEY", "openai": "OPENAI_API_KEY",
-                 "anthropic": "ANTHROPIC_API_KEY", "groq": "GROQ_API_KEY"}
+                 "anthropic": "ANTHROPIC_API_KEY", "groq": "GROQ_API_KEY",
+                 # Self-hosted vLLM has no key: it counts as configured once VLLM_API_BASE is set.
+                 "hosted_vllm": "VLLM_API_BASE"}
 _ENV = re.compile(r"\$\{(\w+)(?::-([^}]*))?\}")
 
 
@@ -68,7 +70,7 @@ class ServiceConfig:
         if not 0.0 <= rel.canary_weight <= 1.0:
             raise ValueError("canary_weight must be between 0 and 1")
         fallbacks = [expand_env(str(m)).strip() for m in d.get("fallbacks") or []]
-        return cls(release=rel, default_model=d.get("default_model", "prompt"),
+        return cls(release=rel, default_model=expand_env(str(d.get("default_model") or "prompt")).strip() or "prompt",
                    fallbacks=[m for m in fallbacks if m], limits=dict(d.get("limits") or {}),
                    budget=dict(d.get("budget") or {}))
 

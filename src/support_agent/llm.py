@@ -153,6 +153,21 @@ def _emit(event: dict) -> None:
 
 
 # ---------------------------------------------------------------- raw call
+DEFAULT_VLLM_API_BASE = "http://localhost:8001/v1"
+
+
+def provider_kwargs(model: str) -> dict:
+    """Extra LiteLLM arguments for self-hosted providers.
+
+    `hosted_vllm/<model>` is a vLLM server on your own GPU (ops/vllm/). It speaks the OpenAI API,
+    so LiteLLM only needs where it is. vLLM accepts any key unless it was started with --api-key.
+    """
+    if model.startswith("hosted_vllm/"):
+        return {"api_base": os.environ.get("VLLM_API_BASE") or DEFAULT_VLLM_API_BASE,
+                "api_key": os.environ.get("VLLM_API_KEY") or "EMPTY"}
+    return {}
+
+
 def _call_litellm(model: str, messages: list[dict], tools: list[dict] | None, temperature: float | None,
                   timeout: float) -> LLMResponse:
     import litellm
@@ -162,6 +177,7 @@ def _call_litellm(model: str, messages: list[dict], tools: list[dict] | None, te
     litellm.suppress_debug_info = True
     kwargs = {"model": model, "messages": messages, "timeout": timeout, "max_tokens": MAX_OUTPUT_TOKENS,
               "num_retries": 0}
+    kwargs.update(provider_kwargs(model))
     if temperature is not None:
         kwargs["temperature"] = temperature
     if tools:

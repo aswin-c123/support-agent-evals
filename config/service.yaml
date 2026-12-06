@@ -6,7 +6,9 @@ release:
   canary_weight: 0.0    # share of new sessions sent to the canary (0.0-1.0)
 
 # Model used when the request doesn't ask for one. "auto" uses the router (config/models.yaml).
-default_model: prompt   # "prompt" = the model in the prompt file
+# "prompt" = the model in the prompt file. Set DEFAULT_MODEL=hosted_vllm/<model> in .env to serve
+# from your own GPU (ops/vllm/README.md); the fallbacks below still catch it if vLLM is down.
+default_model: ${DEFAULT_MODEL:-prompt}
 # Tried in order when the primary model fails (after retries) or its circuit is open.
 # ${VAR:-default} is read from the environment. A model whose provider key isn't set
 # (e.g. no OPENROUTER_API_KEY) is skipped, and /readyz lists what is active.

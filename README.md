@@ -61,6 +61,7 @@ make up                    # app + Prometheus (:9090) + Grafana (:3000) via dock
 - **Observability**: Prometheus metrics, Grafana dashboard `ops/grafana/support-agent.json`, burn-rate, latency, cost-spike, fallback and online-hallucination alerts in `ops/alerts.yml`, OpenTelemetry GenAI spans (set `OTEL_EXPORTER_OTLP_ENDPOINT`, e.g. Langfuse).
 - **CI** (`.github/workflows/ci.yml`): tests on every PR; the eval gate runs on PRs labelled `run-evals` and fails on a >2 pt drop or >15% cost/latency rise vs `results/baseline`.
 - **Load test**: `ops/k6/load.js`. **Runbook**: `RUNBOOK.md`. **Postmortems**: `postmortems/`. **Drills** (online-eval regression, failover, canary rollback): `docs/drills.md`.
+- **Self-hosted model (vLLM)**: serve an open-weights model on your own GPU as `hosted_vllm/<model>`, with Gemini/OpenRouter as fallbacks. Setup for a 4 GB RTX 3050: `ops/vllm/README.md`. `make vllm`, `make vllm-check`, `make breakeven`.
 
 ## Project 03: Auto routing
 

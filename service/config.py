@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import subprocess
 import threading
 from dataclasses import dataclass, field
@@ -30,6 +31,21 @@ class Release:
         return self.stable, "stable"
 
 
+PROVIDER_KEYS = {"gemini": "GEMINI_API_KEY", "openrouter": "OPENROUTER_API_KEY", "openai": "OPENAI_API_KEY",
+                 "anthropic": "ANTHROPIC_API_KEY", "groq": "GROQ_API_KEY"}
+_ENV = re.compile(r"\$\{(\w+)(?::-([^}]*))?\}")
+
+
+def expand_env(value: str) -> str:
+    return _ENV.sub(lambda m: os.environ.get(m.group(1)) or (m.group(2) or ""), value)
+
+
+def has_provider_key(model: str) -> bool:
+    provider = model.split("/", 1)[0]
+    key = PROVIDER_KEYS.get(provider)
+    return key is None or bool(os.environ.get(key))
+
+
 @dataclass
 class ServiceConfig:
     release: Release = field(default_factory=Release)
@@ -37,6 +53,11 @@ class ServiceConfig:
     fallbacks: list[str] = field(default_factory=list)
     limits: dict = field(default_factory=dict)
     budget: dict = field(default_factory=dict)
+
+    @property
+    def active_fallbacks(self) -> list[str]:
+        """Fallbacks whose provider key is configured (others would only fail with auth errors)."""
+        return [m for m in self.fallbacks if has_provider_key(m)]
 
     def limit(self, key: str, default):
         return self.limits.get(key, default)
@@ -46,8 +67,9 @@ class ServiceConfig:
         rel = Release(**(d.get("release") or {}))
         if not 0.0 <= rel.canary_weight <= 1.0:
             raise ValueError("canary_weight must be between 0 and 1")
+        fallbacks = [expand_env(str(m)).strip() for m in d.get("fallbacks") or []]
         return cls(release=rel, default_model=d.get("default_model", "prompt"),
-                   fallbacks=list(d.get("fallbacks") or []), limits=dict(d.get("limits") or {}),
+                   fallbacks=[m for m in fallbacks if m], limits=dict(d.get("limits") or {}),
                    budget=dict(d.get("budget") or {}))
 
 

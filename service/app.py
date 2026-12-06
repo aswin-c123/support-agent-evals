@@ -36,7 +36,7 @@ ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
 
 from service import metrics, online_eval  # noqa: E402
-from service.config import ConfigWatcher, git_sha  # noqa: E402
+from service.config import ConfigWatcher, git_sha, has_provider_key  # noqa: E402
 from support_agent import llm, telemetry  # noqa: E402
 from support_agent.agent import Agent, AgentConfig, load_policy  # noqa: E402
 from support_agent.db import RetailDB  # noqa: E402
@@ -156,7 +156,7 @@ def make_model_fn(session_cost_cb, fallbacks: list[str] | None = None):
     if LLM_MODE == "mock":
         base = _mock_model
     else:
-        chain = cfg.fallbacks if fallbacks is None else fallbacks
+        chain = cfg.active_fallbacks if fallbacks is None else [m for m in fallbacks if has_provider_key(m)]
         base = functools.partial(llm.complete, fallbacks=chain, use_cache=False,
                                  timeout=cfg.limit("timeout_s", 60))
 
@@ -251,7 +251,7 @@ def chat(req: ChatRequest, client: str = Depends(client_id)):
 
         agent = Agent(AgentConfig(model=model, prompt_version=version), POLICY,
                       TracedTools(BASE_DB.clone()), spec=spec,
-                      model_fn=make_model_fn(add_cost, router["ranked"][1:] + cfg.fallbacks if router else None))
+                      model_fn=make_model_fn(add_cost, router["ranked"][1:] + cfg.active_fallbacks if router else None))
         sess = Session(sid, agent, version, track, model, router=router)
         holder["session"] = sess
         with _sessions_lock:
@@ -361,7 +361,9 @@ def readyz():
         problems.append("no model API key configured")
     body = {"ready": not problems, "problems": problems, "git_sha": GIT_SHA, "mode": LLM_MODE,
             "auth": "on" if API_KEYS else "off (set SERVICE_API_KEYS)", "tracing": TRACING,
-            "release": cfg.release.__dict__, "circuits_open": llm.BREAKER.state()}
+            "release": cfg.release.__dict__, "circuits_open": llm.BREAKER.state(),
+            "fallbacks_active": cfg.active_fallbacks,
+            "fallbacks_skipped_no_key": [m for m in cfg.fallbacks if m not in cfg.active_fallbacks]}
     return JSONResponse(body, status_code=200 if not problems else 503)
 
 

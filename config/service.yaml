@@ -8,8 +8,11 @@ release:
 # Model used when the request doesn't ask for one. "auto" uses the router (config/models.yaml).
 default_model: prompt   # "prompt" = the model in the prompt file
 # Tried in order when the primary model fails (after retries) or its circuit is open.
+# ${VAR:-default} is read from the environment. A model whose provider key isn't set
+# (e.g. no OPENROUTER_API_KEY) is skipped, and /readyz lists what is active.
 fallbacks:
   - gemini/gemma-4-26b-a4b-it
+  - ${OPENROUTER_FALLBACK_MODEL:-openrouter/openai/gpt-oss-120b:free}   # second provider: survives a Gemini outage or bad key
   - gemini/gemini-3.1-flash-lite
 
 limits:

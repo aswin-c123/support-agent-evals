@@ -100,3 +100,17 @@ def test_cold_start_partial_model_trains(matrix, tmp_path, monkeypatch):  # noqa
     from routing.routers import KNNRouter, StaticTableRouter
     assert KNNRouter(k=5).fit(train).route("return my lamp", 0.0) in MODELS
     assert StaticTableRouter().fit(train).route("return my lamp", 0.0) in MODELS
+
+
+def test_fallbacks_env_expansion_and_key_filter(monkeypatch):
+    from service.config import ServiceConfig, expand_env
+    monkeypatch.delenv("OPENROUTER_FALLBACK_MODEL", raising=False)
+    assert expand_env("${OPENROUTER_FALLBACK_MODEL:-openrouter/x:free}") == "openrouter/x:free"
+    monkeypatch.setenv("OPENROUTER_FALLBACK_MODEL", "openrouter/y:free")
+    cfg = ServiceConfig.from_dict({"fallbacks": ["gemini/a", "${OPENROUTER_FALLBACK_MODEL:-openrouter/x:free}"]})
+    assert cfg.fallbacks == ["gemini/a", "openrouter/y:free"]
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    assert cfg.active_fallbacks == ["gemini/a"]
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k2")
+    assert cfg.active_fallbacks == ["gemini/a", "openrouter/y:free"]

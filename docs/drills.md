@@ -22,9 +22,11 @@ To cut cost on the free tier, set `ONLINE_EVAL_SAMPLE_RATE=1.0` so every session
 
 ## 2. Provider failover drill (Project 01, M2)
 
-1. Put a deliberately wrong key for the primary provider in `.env` (keep the fallback provider's key valid) and restart the app.
-2. Send traffic. Requests should still succeed, `meta.models_used` should show the fallback model, Grafana "Fallback rate" should jump, and `/readyz` should list the primary under `circuits_open`.
-3. Restore the key.
+Needs `OPENROUTER_API_KEY` in `.env`; `/readyz` → `fallbacks_active` must list the OpenRouter model.
+
+1. Put a deliberately wrong `GEMINI_API_KEY` in `.env` and restart the app. Every Gemini model now fails with an auth error, like a Google outage.
+2. Send traffic (`make traffic KEY=... N=5`). Requests should still succeed, `meta.models_used` should show the OpenRouter model, Grafana "Fallback rate" should jump, and `/readyz` should list the Gemini models under `circuits_open`.
+3. Restore the key. Note: the simulated customer also uses Gemini, so for this drill run it with `--user-model openrouter/...` or `--scripted-user`.
 
 ## 3. Canary rollback drill (Project 01, M5)
 

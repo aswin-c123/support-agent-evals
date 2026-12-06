@@ -59,7 +59,13 @@ flowchart LR
 
 ## Screenshots
 
-The dashboards were taken with the service in mock mode (a fake model, no API calls) after 30 simulated conversations, so they show the plumbing working, not real model performance. The chat is real, on the local GPU model.
+Which images are real and which are not:
+
+- **Real model output:** the chat screenshot (Qwen2.5-1.5B on the local GPU) and the eval chart in "First results".
+- **Mock mode (fake model, canned reply, no API calls):** the Grafana, Prometheus and API screenshots. They were taken after a one-off burst of 30 simulated conversations, to show the monitoring stack working. They say nothing about answer quality.
+- **Why the Grafana lines drop and then go flat:** every panel is a 5-minute rolling rate. The 30 conversations arrived in a burst and then traffic stopped, so the rate falls off as the burst leaves the window. With no traffic the panels show nothing (Fallback rate: "No data"). On your own machine they only look like this if you send the same burst.
+- **Why the latency lines are flat steps:** p50/p95/p99 are estimated from histogram buckets (0.5, 1, 2, 4, 8 s ...). With only a few dozen requests, Prometheus interpolates inside a bucket, so you get straight lines instead of a curve.
+- **vLLM shows DOWN in the targets screenshot:** the GPU server wasn't running when it was taken. Prometheus keeps it in the list either way.
 
 - **LLM Ops dashboard (Grafana):** request rate, chat latency p50/p95/p99 against the 30 s SLO, errors by class, fallback rate, tokens and spend per hour.
 

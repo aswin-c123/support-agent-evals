@@ -22,6 +22,30 @@ flowchart LR
     EV --> MX[(Routing matrix)] --> RT
 ```
 
+## Screenshots
+
+These were taken with the service in mock mode (a fake model, no API calls) after 30 simulated conversations, so the numbers show the plumbing working, not real model performance.
+
+- **LLM Ops dashboard (Grafana):** request rate, chat latency p50/p95/p99 against the 30 s SLO, errors by class, fallback rate, tokens and spend per hour.
+
+  ![Grafana dashboard](docs/images/grafana-dashboard.png)
+
+- **Alert rules (Prometheus):** SLO burn rate (fast and slow), p95 latency, cost spike, budget, fallback rate, online hallucination rate.
+
+  ![Prometheus alerts](docs/images/prometheus-alerts.png)
+
+- **Scrape targets:** the agent service is UP. The vLLM target is DOWN in this shot because the GPU server wasn't running yet.
+
+  ![Prometheus targets](docs/images/prometheus-targets.png)
+
+- **API (FastAPI docs):** `/v1/chat`, the OpenAI-compatible `/v1/chat/completions` with `model="auto"`, sessions, health and metrics.
+
+  ![API docs](docs/images/api-docs.png)
+
+- **Chatbot (terminal, `scripts/chat.py`):**
+
+  ![Chat](docs/images/chat.png)
+
 ## Quick start
 
 ```bash
@@ -86,6 +110,7 @@ Tracked against the "artifacts to commit" lists in the three briefs. `[x]` is do
 - [x] Self-hosted serving with vLLM (`ops/vllm/`) and a break-even calculator (`make breakeven`)
 - [ ] `README.md` headline numbers, each with a baseline
 - [ ] `results/` with baseline and current eval JSON, plus k6 load-test output
+- [x] Grafana screenshot (mock traffic, above)
 - [ ] Grafana screenshot under real load
 - [ ] Link to a CI run where the eval gate blocked a PR
 - [ ] 2-minute video of the failover or canary-rollback drill

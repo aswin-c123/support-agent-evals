@@ -4,7 +4,7 @@ A tool-using customer support agent for an online store (cancellations, returns,
 
 It follows the "build all three as one system" plan in [ship-ai-projects](https://github.com/rasswanth-lyzr/ship-ai-projects): Project 02 (Agent Evals, option A), Project 01 (LLM Ops, workload C) and Project 03 (Auto Routing).
 
-> **Status:** all three projects are built, covered by 61 offline tests, and running on a laptop: the agent service, Prometheus/Grafana and a self-hosted model on an RTX 3050 with vLLM. **First real numbers are in, but they are tiny** (4 tasks, one small local model). The full baseline needs several days of free-tier quota; see "Next steps". Every headline number will come with a baseline, a sample size and a CI.
+> **Status:** all three projects are built, covered by 61 offline tests, and running on a laptop: the agent service, Prometheus/Grafana and a self-hosted model on an RTX 3050 with vLLM. **First real numbers are in, but they are tiny** (7 tasks across two runs of one small local model, plus a graded Gemini chat). The full baseline needs several days of free-tier quota; see "Next steps". Every headline number will come with a baseline, a sample size and a CI.
 
 ```mermaid
 flowchart LR
@@ -56,6 +56,8 @@ flowchart LR
 - **Why it fails** (pass rate by grader): it never reached the right final database state, never picked the right tools with the right arguments, and passed the hallucination and communicate-info checks only half the time. It did pass the policy and efficiency checks on every task.
 - **Chat with the same model** (screenshot below): it found the right user from the email and the right order, but called the user ID an "order number" and said a delivered order was "ready for pickup". The README keeps the transcript as it happened.
 - **Chat with Gemini 3.5 Flash** (the default agent model, `docs/images/chat-gemini.png`, 7 model calls): found the right customer and order, said it was delivered, and every detail it gave (tracking number, address, 3 items and prices, $514.48 total, PayPal) matches the store data. No invented facts.
+- **Second run:** `results/vllm-qwen1.5b-flashlite-dev3`, the same agent with Gemini 3.5 Flash-Lite as the customer: **0% on 3 dev tasks**, 0 errors, 1.5 minutes, ~22 customer messages. No made-up facts and no wasted steps; 2 of 3 gave the right info and followed policy (one skipped identity verification); tool choice, tool arguments and final database were wrong every time. Typical failure: the customer gave order number, name and zip, the agent said "please wait" twice without calling a tool, then searched for the order without its `#`. The two Qwen runs used different customer models, so they aren't directly comparable.
+- **Takeaway:** the whole pipeline works end to end on a laptop GPU; a 1.5B model is too small to be a support agent. Gemini 3.5 Flash got every fact right in the chat test.
 - **Not run yet:** a Gemma 4 comparison. Gemma's free tier allows ~16k input tokens per minute and each agent turn sends ~5k, so a normal-speed eval gets 429s in the first conversation. `LLM_TPM_LIMIT=14000` now makes the gateway wait instead; the run is next.
 - **Local model speed:** ~34 output tokens/s, ~0.4 s to first token, 2.0 GB of 4 GB VRAM.
 

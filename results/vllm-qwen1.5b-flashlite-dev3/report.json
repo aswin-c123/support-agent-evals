@@ -1,0 +1,101 @@
+{
+  "config": {
+    "agent_model": "hosted_vllm/Qwen/Qwen2.5-1.5B-Instruct-AWQ",
+    "user_model": "gemini/gemini-3.5-flash-lite",
+    "temperature": null,
+    "user_temperature": 0.0,
+    "max_turns": 30,
+    "trials": 1,
+    "prompt_version": "v1",
+    "split": "dev",
+    "judges": []
+  },
+  "n_trials": 3,
+  "n_tasks": 3,
+  "infra_errors": 0,
+  "success_rate": 0.0,
+  "success_ci95": [
+    0.0,
+    0.0
+  ],
+  "pass_hat_k": {
+    "1": 0.0
+  },
+  "pass_at_k": {
+    "1": 0.0
+  },
+  "by_split": {
+    "dev": {
+      "n_trials": 3,
+      "success_rate": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "by_category": {
+    "exchange": {
+      "n_trials": 2,
+      "success_rate": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ]
+    },
+    "return": {
+      "n_trials": 1,
+      "success_rate": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "by_difficulty": {
+    "hard": {
+      "n_trials": 1,
+      "success_rate": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ]
+    },
+    "medium": {
+      "n_trials": 2,
+      "success_rate": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "graders": {
+    "db_state": 0.0,
+    "communicate_info": 0.6667,
+    "tool_selection": 0.0,
+    "arguments": 0.0,
+    "policy": 0.6667,
+    "efficiency": 1.0,
+    "hallucination": 1.0,
+    "judge_claims": null,
+    "judge_refusal": null
+  },
+  "policy_violation_rate": 0.3333,
+  "policy_rules_broken": {
+    "R1": 1
+  },
+  "tool_precision": 0.8333,
+  "tool_recall": 0.0667,
+  "schema_valid_rate": 1.0,
+  "step_ratio": 0.1333,
+  "loop_rate": 0.0,
+  "fabricated_entity_rate": 0.0,
+  "fabricated_action_rate": 0.0,
+  "hallucination_rate_judge": null,
+  "claim_unsupported_rate_judge": null,
+  "total_cost": 0.0,
+  "cost_per_success": null,
+  "latency_p50_s": 22.58,
+  "latency_p95_s": 50.34
+}
